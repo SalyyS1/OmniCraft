@@ -19,6 +19,7 @@ tasks {
         archiveClassifier.set("")
         archiveVersion.set("")
         archiveFileName.set("OmniCraft-legacy.jar")
+        relocate("kotlin", "com.salyvn.omnicraft.libs.kotlin")
     }
     assemble { dependsOn(shadowJar) }
 }

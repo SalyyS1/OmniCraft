@@ -12,6 +12,7 @@ import org.bukkit.event.inventory.ClickType
 import org.bukkit.event.inventory.InventoryClickEvent
 import org.bukkit.event.inventory.InventoryDragEvent
 import org.bukkit.event.player.PlayerDropItemEvent
+import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerMoveEvent
 import org.bukkit.event.player.PlayerQuitEvent
 
@@ -26,8 +27,13 @@ class GuiListener(
         event.isCancelled = true
         if (event.click in setOf(ClickType.NUMBER_KEY, ClickType.SWAP_OFFHAND, ClickType.DROP, ClickType.CONTROL_DROP, ClickType.DOUBLE_CLICK, ClickType.CREATIVE)) return
         val player = event.whoClicked as? Player ?: return
+        if (!hasGuiPermission(player, holder)) {
+            player.closeInventory()
+            player.sendMessage(Text.c(accessDeniedMessage(holder)))
+            return
+        }
         if (event.clickedInventory != event.view.topInventory) {
-            if (holder.type in setOf(GuiType.EDITOR, GuiType.ADMIN_CATEGORY) && player.hasPermission("omnicraft.admin") && event.click in setOf(ClickType.LEFT, ClickType.RIGHT)) {
+            if (holder.type in setOf(GuiType.EDITOR, GuiType.ADMIN_CATEGORY) && event.click in setOf(ClickType.LEFT, ClickType.RIGHT)) {
                 event.isCancelled = false
             }
             return
@@ -35,38 +41,114 @@ class GuiListener(
 
         when (holder.type) {
             GuiType.MAIN -> {
+                if (event.slot == 49) {
+                    menus.openQueue(player)
+                    return
+                }
                 val category = plugin.configService.categories.firstOrNull { it.slot == event.slot } ?: return
                 menus.openCategory(player, category.id)
             }
             GuiType.CATEGORY -> {
+                val categoryId = holder.categoryId ?: return
                 if (event.slot == 49) {
                     menus.openMain(player)
                     return
                 }
                 if (event.slot == 45) {
-                    menus.toggleCategoryCraftable(player, holder.categoryId ?: return)
+                    menus.cycleCategoryFilter(player, categoryId)
                     return
                 }
                 if (event.slot == 46) {
-                    player.sendMessage(Text.c("#7cf5ffUse /oc search ${holder.categoryId ?: "<category>"} <text>."))
+                    player.sendMessage(Text.c(plugin.configService.message("usage.search", "#7cf5ffUsage: /oc search <keyword>")))
                     return
                 }
                 if (event.slot == 47) {
-                    menus.toggleCategoryFavorites(player, holder.categoryId ?: return)
+                    menus.openQueue(player)
                     return
                 }
-                val category = plugin.configService.category(holder.categoryId ?: return) ?: return
+                val category = plugin.configService.category(categoryId) ?: return
                 val index = categorySlotIndex(event.slot)
-                val recipe = holder.searchQuery?.let { menus.searchRecipeAt(player, category.recipes, it, index) }
-                    ?: menus.visibleRecipeAt(player, category.recipes, index)
-                    ?: return
-                if (event.click == ClickType.RIGHT) menus.toggleFavorite(player, recipe) else menus.openRecipe(player, recipe)
+                val recipe = menus.visibleRecipeAt(player, category.recipes, index) ?: return
+                when (event.click) {
+                    ClickType.SHIFT_RIGHT -> menus.previewAutoCraftPlan(player, recipe, 1)
+                    ClickType.RIGHT -> {
+                        menus.toggleFavorite(player, recipe)
+                        menus.openCategory(player, category.id)
+                    }
+                    else -> menus.openRecipe(player, recipe)
+                }
+            }
+            GuiType.SEARCH -> {
+                val query = holder.searchQuery ?: return
+                if (event.slot == 49) {
+                    val cat = holder.categoryId
+                    if (cat != null) menus.openCategory(player, cat) else menus.openMain(player)
+                    return
+                }
+                if (event.slot == 45) {
+                    menus.cycleSearchFilter(player, query, holder.categoryId)
+                    return
+                }
+                if (event.slot == 47) {
+                    menus.openQueue(player)
+                    return
+                }
+                val index = categorySlotIndex(event.slot)
+                val recipe = menus.searchRecipeAt(player, query, holder.categoryId, index) ?: return
+                when (event.click) {
+                    ClickType.SHIFT_RIGHT -> menus.previewAutoCraftPlan(player, recipe, 1)
+                    ClickType.RIGHT -> {
+                        menus.toggleFavorite(player, recipe)
+                        menus.openSearch(player, query, holder.categoryId)
+                    }
+                    else -> menus.openRecipe(player, recipe)
+                }
+            }
+            GuiType.QUEUE -> {
+                if (event.slot == 49) {
+                    menus.openMain(player)
+                    return
+                }
+                val target = holder.queueSlots[event.slot] ?: return
+                when (target) {
+                    QueueSlotTarget.ActiveTimedJob -> {
+                        if (event.click == ClickType.RIGHT || event.click == ClickType.SHIFT_RIGHT) {
+                            craft.cancelPlayer(player.uniqueId)
+                            menus.openQueue(player)
+                        }
+                    }
+                    QueueSlotTarget.ActiveAutoCraft -> {
+                        if (event.click == ClickType.RIGHT || event.click == ClickType.SHIFT_RIGHT) {
+                            plugin.craftQueueService.cancel(player.uniqueId)
+                            menus.openQueue(player)
+                        }
+                    }
+                    is QueueSlotTarget.ReadyJob -> {
+                        if (event.click == ClickType.RIGHT || event.click == ClickType.SHIFT_RIGHT) {
+                            craft.cancelReadyJob(player, target.jobId)
+                            menus.openQueue(player)
+                        } else {
+                            craft.claimReadyJob(player, target.jobId) { menus.openQueue(player) }
+                        }
+                    }
+                }
             }
             GuiType.RECIPE -> {
                 val recipe = plugin.configService.recipe(holder.categoryId ?: return, holder.recipeId ?: return) ?: return
                 when (event.slot) {
-                    MenuService.OUTPUT_SLOT -> craft.craft(player, recipe, craftMode(event.click)) { menus.openRecipe(player, recipe) }
+                    MenuService.OUTPUT_SLOT -> {
+                        if (event.click == ClickType.SHIFT_RIGHT) {
+                            menus.previewAutoCraftPlan(player, recipe, 1)
+                        } else {
+                            craft.craft(player, recipe, craftMode(event.click)) { menus.openRecipe(player, recipe) }
+                        }
+                    }
+                    46 -> menus.previewAutoCraftPlan(player, recipe, 1)
                     47 -> {
+                        if (event.click == ClickType.SHIFT_RIGHT) {
+                            menus.previewAutoCraftPlan(player, recipe, 1)
+                            return
+                        }
                         val amount = when {
                             event.click.isShiftClick -> plugin.config.getInt("auto-craft.max-target-crafts", 64)
                             event.click == ClickType.RIGHT -> recipe.craft.rightAmount
@@ -77,6 +159,7 @@ class GuiListener(
                         else player.sendMessage(Text.c("#ff6961AutoCraft unavailable: $failure"))
                     }
                     49 -> menus.openCategory(player, recipe.categoryId)
+                    50 -> menus.openQueue(player)
                 }
             }
             GuiType.SETTINGS -> {
@@ -197,6 +280,11 @@ class GuiListener(
         val holder = event.view.topInventory.holder as? OmniHolder ?: return
         event.isCancelled = true
         val player = event.whoClicked as? Player ?: return
+        if (!hasGuiPermission(player, holder)) {
+            player.closeInventory()
+            player.sendMessage(Text.c(accessDeniedMessage(holder)))
+            return
+        }
         val topSlots = event.rawSlots.filter { it < event.view.topInventory.size }
         val slot = topSlots.firstOrNull() ?: return
         val stack = event.oldCursor
@@ -228,11 +316,13 @@ class GuiListener(
     fun onQuit(event: PlayerQuitEvent) {
         plugin.craftQueueService.cancel(event.player.uniqueId, "cancelled on logout")
         craft.cancelOnLogout(event.player.uniqueId)
+        menus.cleanup(event.player.uniqueId)
     }
 
     @EventHandler
-    fun onJoin(event: org.bukkit.event.player.PlayerJoinEvent) {
+    fun onJoin(event: PlayerJoinEvent) {
         plugin.pendingRefunds.retry(event.player)
+        plugin.updateChecker.notifyAdminIfOutdated(event.player)
     }
 
     @EventHandler
@@ -266,5 +356,34 @@ class GuiListener(
         val recipeId = holder.recipeId
         if (recipeId == null) menus.openAdminCategory(player, categoryId)
         else plugin.configService.recipe(categoryId, recipeId)?.let { menus.openEditor(player, it) } ?: menus.openAdminCategory(player, categoryId)
+    }
+
+    private fun hasGuiPermission(player: Player, holder: OmniHolder): Boolean {
+        return when (holder.type) {
+            GuiType.MAIN, GuiType.QUEUE -> player.hasPermission("omnicraft.use")
+            GuiType.SEARCH -> {
+                if (!player.hasPermission("omnicraft.use")) return false
+                val catId = holder.categoryId ?: return true
+                val category = plugin.configService.category(catId) ?: return false
+                plugin.configService.hasCategoryPermission(player, category)
+            }
+            GuiType.CATEGORY, GuiType.RECIPE -> {
+                val category = holder.categoryId?.let { plugin.configService.category(it) }
+                player.hasPermission("omnicraft.use") && category != null && plugin.configService.hasCategoryPermission(player, category)
+            }
+            GuiType.SETTINGS -> player.hasPermission("omnicraft.settings")
+            GuiType.BROWSE, GuiType.ADMIN_CATEGORY, GuiType.EDITOR,
+            GuiType.ITEM_MODE, GuiType.VANILLA_BROWSER, GuiType.MMO_TYPE_BROWSER,
+            GuiType.MMO_ITEM_BROWSER -> player.hasPermission("omnicraft.admin")
+        }
+    }
+
+    private fun accessDeniedMessage(holder: OmniHolder): String {
+        return when (holder.type) {
+            GuiType.CATEGORY, GuiType.RECIPE -> plugin.configService.message(
+                "errors.no-category-permission", "#ff6961You cannot open this category."
+            )
+            else -> plugin.configService.message("errors.no-permission", "#ff6961No permission.")
+        }
     }
 }

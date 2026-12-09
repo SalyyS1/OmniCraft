@@ -32,11 +32,17 @@ class AutoCraftPlannerTest {
 
     @Test fun `chooses highest priority source deterministically`() {
         val gem = CraftItem(ItemMode.VANILLA, "EMERALD", 1)
+        val dust = CraftItem(ItemMode.VANILLA, "COAL", 1)
         val target = CraftRecipe("target", "x", "Target", CraftItem(ItemMode.VANILLA, "STONE", 1), listOf(CraftIngredient("gem", gem, 1)), CraftRequirements(), CraftBehavior(), CraftTime(), ExtractionPolicy(), CraftLimits())
-        val low = CraftRecipe("low", "x", "Low", gem, emptyList(), CraftRequirements(), CraftBehavior(), CraftTime(), ExtractionPolicy(), CraftLimits(), RecipeOptions(sourceHints = mapOf("auto-craft.enabled" to "true", "auto-craft.priority" to "1")))
+        val low = CraftRecipe("low", "x", "Low", gem, listOf(CraftIngredient("dust", dust, 1)), CraftRequirements(), CraftBehavior(), CraftTime(), ExtractionPolicy(), CraftLimits(), RecipeOptions(sourceHints = mapOf("auto-craft.enabled" to "true", "auto-craft.priority" to "1")))
         val high = low.copy(id = "high", options = RecipeOptions(sourceHints = mapOf("auto-craft.enabled" to "true", "auto-craft.priority" to "5")))
 
-        val result = assertIs<AutoCraftPlanResult.Success>(AutoCraftPlanner().plan(target, 1, listOf(target, low, high), emptyList()))
+        val result = assertIs<AutoCraftPlanResult.Success>(AutoCraftPlanner().plan(
+            target,
+            1,
+            listOf(target, low, high),
+            listOf(InventoryEntry(0, ItemKey(ItemMode.VANILLA, "COAL"), 1))
+        ))
 
         assertEquals(RecipeKey.of(high), result.steps.first().recipeKey)
     }
@@ -48,8 +54,12 @@ class AutoCraftPlannerTest {
             CraftIngredient("first", intermediate, 1), CraftIngredient("second", intermediate, 1)
         ), CraftRequirements(), CraftBehavior(), CraftTime(), ExtractionPolicy(), CraftLimits())
         val source = CraftRecipe("source", "x", "Source", intermediate, listOf(CraftIngredient("raw", raw, 1)), CraftRequirements(), CraftBehavior(), CraftTime(), ExtractionPolicy(), CraftLimits(), RecipeOptions(sourceHints = mapOf("auto-craft.enabled" to "true")))
-        val rawSource = CraftRecipe("raw-source", "x", "Raw source", raw, emptyList(), CraftRequirements(), CraftBehavior(), CraftTime(), ExtractionPolicy(), CraftLimits(), RecipeOptions(sourceHints = mapOf("auto-craft.enabled" to "true")))
-        val inventory = listOf(InventoryEntry(0, ItemKey(ItemMode.VANILLA, "COBBLESTONE"), 1))
+        val sand = CraftItem(ItemMode.VANILLA, "SAND", 1)
+        val rawSource = CraftRecipe("raw-source", "x", "Raw source", raw, listOf(CraftIngredient("sand", sand, 1)), CraftRequirements(), CraftBehavior(), CraftTime(), ExtractionPolicy(), CraftLimits(), RecipeOptions(sourceHints = mapOf("auto-craft.enabled" to "true")))
+        val inventory = listOf(
+            InventoryEntry(0, ItemKey(ItemMode.VANILLA, "COBBLESTONE"), 1),
+            InventoryEntry(1, ItemKey(ItemMode.VANILLA, "SAND"), 1)
+        )
 
         val result = assertIs<AutoCraftPlanResult.Success>(AutoCraftPlanner().plan(target, 1, listOf(target, source, rawSource), inventory))
 
@@ -69,5 +79,35 @@ class AutoCraftPlannerTest {
         val result = AutoCraftPlanner().plan(target, 1, listOf(target), inventory)
 
         assertIs<AutoCraftPlanResult.Failure>(result)
+    }
+
+    @Test fun `rejects invalid enabled source output deterministically`() {
+        val gem = CraftItem(ItemMode.VANILLA, "EMERALD", 1)
+        val target = CraftRecipe("target", "x", "Target", CraftItem(ItemMode.VANILLA, "STONE", 1), listOf(CraftIngredient("gem", gem, 1)), CraftRequirements(), CraftBehavior(), CraftTime(), ExtractionPolicy(), CraftLimits())
+        val invalidSource = CraftRecipe(
+            "source", "x", "Source", gem.copy(amount = 0), listOf(CraftIngredient("ore", CraftItem(ItemMode.VANILLA, "COAL", 1), 1)),
+            CraftRequirements(), CraftBehavior(), CraftTime(), ExtractionPolicy(), CraftLimits(),
+            RecipeOptions(sourceHints = mapOf("auto-craft.enabled" to "true"))
+        )
+
+        assertEquals(
+            AutoCraftPlanResult.Failure("invalid-output:x:source"),
+            AutoCraftPlanner().plan(target, 1, listOf(target, invalidSource), emptyList())
+        )
+    }
+
+    @Test fun `rejects non-positive enabled source ingredients deterministically`() {
+        val gem = CraftItem(ItemMode.VANILLA, "EMERALD", 1)
+        val target = CraftRecipe("target", "x", "Target", CraftItem(ItemMode.VANILLA, "STONE", 1), listOf(CraftIngredient("gem", gem, 1)), CraftRequirements(), CraftBehavior(), CraftTime(), ExtractionPolicy(), CraftLimits())
+        val invalidSource = CraftRecipe(
+            "source", "x", "Source", gem, listOf(CraftIngredient("ore", CraftItem(ItemMode.VANILLA, "COAL", 1), 0)),
+            CraftRequirements(), CraftBehavior(), CraftTime(), ExtractionPolicy(), CraftLimits(),
+            RecipeOptions(sourceHints = mapOf("auto-craft.enabled" to "true"))
+        )
+
+        assertEquals(
+            AutoCraftPlanResult.Failure("invalid-ingredient:x:source:ore"),
+            AutoCraftPlanner().plan(target, 1, listOf(target, invalidSource), emptyList())
+        )
     }
 }

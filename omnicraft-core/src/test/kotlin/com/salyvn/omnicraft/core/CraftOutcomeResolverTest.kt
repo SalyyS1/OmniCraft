@@ -36,4 +36,15 @@ class CraftOutcomeResolverTest {
         val disabledQuality = recipe.copy(outcome = recipe.outcome.copy(quality = CraftQualityPolicy("Masterwork", 0.0)))
         assertEquals(0, CraftOutcomeResolver().maximum(disabledQuality, 3).qualityCrafts)
     }
+
+    @Test
+    fun `maximum does not reserve zero chance critical or byproduct stacks`() {
+        val noBonuses = recipe.copy(outcome = recipe.outcome.copy(
+            criticalChance = 0.0,
+            byproductChance = 0.0,
+            quality = CraftQualityPolicy("Masterwork", 0.0)
+        ))
+
+        assertEquals(CraftOutcome(0L, 3, 0, 0, 0), CraftOutcomeResolver().maximum(noBonuses, 3))
+    }
 }

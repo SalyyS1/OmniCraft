@@ -80,7 +80,10 @@ class HookService(private val plugin: JavaPlugin) {
 
     fun giveAdvancedEnchantBook(player: Player, enchantId: String, level: Int, successRate: Double, destroyRate: Double): Boolean {
         if (!enabled("AdvancedEnchantments")) return false
-        val command = "ae givebook ${player.name} $enchantId ${level.coerceAtLeast(1)} 1 ${successRate.coerceIn(0.0, 100.0)} ${destroyRate.coerceIn(0.0, 100.0)}"
+        val safeEnchant = enchantId.trim().replace(Regex("[^a-zA-Z0-9_-]"), "")
+        val safePlayer = player.name.replace(Regex("[^a-zA-Z0-9_.]"), "")
+        if (safeEnchant.isEmpty() || safePlayer.isEmpty()) return false
+        val command = "ae givebook $safePlayer $safeEnchant ${level.coerceAtLeast(1)} 1 ${successRate.coerceIn(0.0, 100.0)} ${destroyRate.coerceIn(0.0, 100.0)}"
         return runCatching {
             Bukkit.dispatchCommand(Bukkit.getConsoleSender() as CommandSender, command)
         }.getOrDefault(false)

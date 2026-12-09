@@ -15,12 +15,14 @@ OmniCraft là trạm chế tạo RPG/MMO cho Paper. Plugin kiểm tra nguyên li
 - Chuột trái craft số lượng thường; chuột phải craft theo batch; Shift craft tối đa trong giới hạn recipe.
 - Recipe có thời gian chế tạo sẽ kiểm tra lại nguyên liệu và điều kiện khi hoàn tất.
 - Favorites, tìm kiếm và lọc recipe có thể craft nằm trong menu category.
+- Category dùng permission được cấu hình nếu có; để trống sẽ dùng fallback `omnicraft.use`.
 
 ## Quản trị viên
 
 - `/oc browse`: tạo/sửa recipe trong GUI.
 - `/oc validate`: phát hiện recipe lỗi trước khi public.
 - `/oc debug recipe <id>`: xem khả năng craft mà không tiêu nguyên liệu.
+- `/oc autocraft-plan <recipe> [amount]`: xem trước các bước AutoCraft đệ quy mà không tiêu nguyên liệu.
 - `/oc export` và `/oc import`: chuyển category qua file zip.
 
 ## Tích hợp
@@ -73,7 +75,7 @@ auraskills:
   experience: 12.5
 ```
 
-AutoCraft bật mặc định nhưng có thể tắt toàn cục bằng `features.auto-craft: false`. Đánh dấu **chỉ recipe trung gian** bằng `auto-craft.enabled: true`, rồi người chơi bấm nút **AutoCraft** trong màn recipe hoặc dùng `/oc autocraft <recipe> [amount]`. Hệ thống ưu tiên nguyên liệu đang có trong inventory, chọn source theo `priority` rồi theo key, phát hiện cycle/depth limit và hủy queue khi logout hoặc reload. Mỗi node vẫn đi qua cùng transaction, quota, Vault và craft-time như craft thường. `auto-craft.max-active-runs` và `max-target-crafts` giữ tải server trong giới hạn cố định.
+AutoCraft bật mặc định nhưng có thể tắt toàn cục bằng `features.auto-craft: false`. Đánh dấu **chỉ recipe trung gian** bằng `auto-craft.enabled: true`, rồi dùng `/oc autocraft-plan <recipe> [amount]` để xem trước các bước phụ thuộc hoặc bấm nút **AutoCraft** trong màn recipe hay dùng `/oc autocraft <recipe> [amount]` để chạy queue. Preview không tiêu nguyên liệu và không lưu queue. Hệ thống ưu tiên nguyên liệu đang có trong inventory, chọn source theo `priority` rồi theo key, phát hiện cycle/depth limit và hủy queue khi logout hoặc reload. Mỗi node vẫn đi qua cùng transaction, quota, Vault, permission và craft-time như craft thường. `auto-craft.max-active-runs` và `max-target-crafts` giữ tải server trong giới hạn cố định.
 
 AuraSkills là soft-depend: thiếu AuraSkills không làm OmniCraft lỗi khởi động. Chỉ recipe có block `auraskills` mới yêu cầu plugin này; XP chỉ được gửi sau khi transaction craft đã commit.
 

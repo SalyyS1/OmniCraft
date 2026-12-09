@@ -1,0 +1,67 @@
+name: Release Publish
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (for example v1.0.0)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 25 (for Paper 26 toolchain)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Setup Java 21 (Gradle launcher and legacy toolchain)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Build and test plugin JARs
+        run: |
+          chmod +x ./gradlew
+          ./gradlew test assemble --no-daemon -Dorg.gradle.jvmargs="-Xmx1024m -XX:MaxMetaspaceSize=384m"
+
+      - name: Publish to Modrinth, Hangar, and GitHub Releases
+        uses: Kira-NT/mc-publish@v3.3
+        with:
+          modrinth-id: rnYvADwE
+          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+          hangar-id: OmniCraft
+          hangar-token: ${{ secrets.HANGAR_TOKEN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          files: |
+            omnicraft-paper-legacy/build/libs/OmniCraft-legacy.jar
+            omnicraft-paper-26/build/libs/OmniCraft-26.jar
+          changelog-file: CHANGELOG.md
+          loaders: |
+            paper
+            purpur
+            folia
+          game-versions: |
+            1.20.4
+            1.20.6
+            1.21
+            1.21.1
+            1.21.4
+            1.21.5
+            1.21.8
+            1.21.11
+            26.1
+          version-type: release

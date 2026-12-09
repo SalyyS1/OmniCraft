@@ -5,10 +5,36 @@ main-menu:
     - id: weapons
       title: "Weapons"
       icon: DIAMOND_SWORD
-      slot: 10
-      permission: "omnicraft.category.weapons"
+      slot: 11
+      permission: ""
       conditions: []
       entry-cost: 0.0
+    - id: armor
+      title: "Armor"
+      icon: DIAMOND_CHESTPLATE
+      slot: 13
+      permission: ""
+      conditions: []
+      entry-cost: 0.0
+    - id: relics
+      title: "Relics"
+      icon: NETHER_STAR
+      slot: 15
+      permission: ""
+      conditions: []
+      entry-cost: 0.0
+
+update-checker:
+  enabled: true
+  modrinth-project-id: "rnYvADwE"
+  spigot-resource-id: 0
+  notify-admins-on-join: true
+
+queue:
+  actionbar-progress: true
+  manual-claim: true
+  progress-bar-length: 10
+  max-ready-jobs: 14
 
 craft:
   left-amount: 1
@@ -40,7 +66,6 @@ anti-dupe:
   block-creative: true
   audit: true
   minimum-tps: 16.0
-  lock-timeout-ms: 10000
   suspicious-clicks-per-second: 8
   cancel-drag-in-player-gui: true
   cancel-number-key: true

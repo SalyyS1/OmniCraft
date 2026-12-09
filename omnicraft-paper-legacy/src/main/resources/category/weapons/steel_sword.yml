@@ -10,44 +10,40 @@ output:
   uid: steel_sword
   name: "#7cf5ffSteel Sword"
   lore:
-    - "#d6f7ffA clean starter weapon."
-  enchantments:
-    advanced:
-      telepathy:
-        level: 1
-        success-rate: 100.0
-        destroy-rate: 0.0
-        tier: COMMON
+    - "#d6f7ffForged from refined steel ingots."
+    - "#8ea3b0Used as the base blade for the Sunforged Greatsword."
 
 ingredients:
-  iron:
-    amount: 24
+  refined_steel_ingot:
+    amount: 3
     item:
       mode: VANILLA
       material: IRON_INGOT
+      uid: refined_steel_ingot
+      name: "#b8d8e8Refined Steel Ingot"
       amount: 1
   stick:
-    amount: 4
+    amount: 2
     item:
       mode: VANILLA
       material: STICK
       amount: 1
 
 requirements:
-  permission: "omnicraft.recipe.steel_sword"
+  permission: ""
   level: 0
   money: 0.0
   conditions: []
 
 craft:
   left-amount: 1
-  right-amount: 16
-  shift-hard-cap: 512
+  right-amount: 8
+  shift-hard-cap: 64
   cooldown-ms: 350
 
 craft-time:
   enabled: false
-  seconds: 5
+  seconds: 3
   cancel-on-move: false
   cancel-on-logout: true
 
@@ -61,10 +57,14 @@ limits:
   daily: -1
   weekly: -1
 
+auto-craft:
+  enabled: true
+  priority: 10
+
 options:
   enabled: true
   hidden: false
   rare-broadcast: false
   source-hints:
-    iron: "Mine iron ore or buy it from the starter shop."
-    stick: "Craft from planks."
+    refined_steel_ingot: "Craft from iron ingots and coal in Weapons."
+    stick: "Craft from wooden planks."

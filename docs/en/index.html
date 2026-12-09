@@ -43,6 +43,7 @@
         <tr><td><code>/oc validate</code></td><td><code>omnicraft.validate</code></td><td>Validate configs and recipes.</td></tr>
         <tr><td><code>/oc debug recipe &lt;id&gt;</code></td><td><code>omnicraft.debug</code></td><td>Dry run; consumes no materials.</td></tr>
         <tr><td><code>/oc autocraft &lt;recipe&gt; [amount]</code></td><td><code>omnicraft.auto-craft</code></td><td>Start an online AutoCraft queue.</td></tr>
+<tr><td><code>/oc autocraft-plan &lt;recipe&gt; [amount]</code></td><td><code>omnicraft.auto-craft</code></td><td>Preview AutoCraft nodes without consuming materials.</td></tr>
         <tr><td><code>/oc autocraft-cancel</code></td><td><code>omnicraft.auto-craft</code></td><td>Cancel the current queue.</td></tr>
         <tr><td><code>/oc autocraft-status</code></td><td><code>omnicraft.auto-craft</code></td><td>Inspect pending nodes and current state.</td></tr>
         <tr><td><code>/oc autocraft-resume</code></td><td><code>omnicraft.auto-craft</code></td><td>Resume a queue safely paused before restart.</td></tr>
@@ -87,7 +88,7 @@ outcome:
     name: Masterwork
     chance: 5.0
     lore: ["#ffd166A rare masterwork."]</code></pre>
-        <div class="callout">AutoCraft is enabled globally by default (and can be disabled with <code>features.auto-craft</code>). Set <code>auto-craft.enabled</code> only on intermediary recipes, then use <code>/oc autocraft &lt;recipe&gt; [amount]</code>. The queue runs only while online, prioritizes inventory materials, blocks cycles and excessive depth, and cancels on logout or reload. After a restart, only a waiting queue can be explicitly resumed using <code>/oc autocraft-resume</code>; a transaction already committing is never replayed.</div>
+<div class="callout">AutoCraft is enabled globally by default (and can be disabled with <code>features.auto-craft</code>). Set <code>auto-craft.enabled</code> only on intermediary recipes. Use <code>/oc autocraft-plan &lt;recipe&gt; [amount]</code> to preview nodes and <code>/oc autocraft &lt;recipe&gt; [amount]</code> to start the queue. Preview does not consume materials. The queue runs only while online, prioritizes inventory materials, blocks cycles and excessive depth, and cancels on logout or reload. After a restart, only a waiting queue can be explicitly resumed using <code>/oc autocraft-resume</code>; a transaction already committing is never replayed.</div>
       </section>
 
       <section id="rpg" class="canvas searchable"><h2>Built-in RPG progression</h2><div class="grid two">

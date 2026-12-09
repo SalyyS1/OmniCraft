@@ -7,3 +7,8 @@ build/
 .idea/
 .vscode/
 run/
+
+target/
+*.iml
+.claude/
+.DS_Store

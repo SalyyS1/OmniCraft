@@ -5,6 +5,7 @@ import com.salyvn.omnicraft.config.ConfigService
 import com.salyvn.omnicraft.config.RecipeArchiveService
 import com.salyvn.omnicraft.craft.CraftService
 import com.salyvn.omnicraft.gui.MenuService
+import com.salyvn.omnicraft.hook.UpdateCheckerService
 import com.salyvn.omnicraft.util.Text
 import org.bukkit.command.Command
 import org.bukkit.command.CommandExecutor
@@ -37,10 +38,25 @@ class OmniCraftCommand(
                 if (player == null) return true
                 val category = args.getOrNull(1)
                 if (category == null) {
-                    player.sendMessage(Text.c("#ff6961Usage: /$label open <category>"))
+                    player.sendMessage(Text.c(config.message("usage.open", "#ff6961Usage: /$label open <category>")))
                     return true
                 }
                 menus.openCategory(player, category)
+            }
+            "queue" -> {
+                if (player == null) return true
+                if (!player.hasPermission("omnicraft.use")) {
+                    player.sendMessage(Text.c(config.message("errors.no-permission", "#ff6961No permission.")))
+                    return true
+                }
+                menus.openQueue(player)
+            }
+            "version" -> {
+                if (player != null && !player.hasPermission("omnicraft.use") && !player.hasPermission("omnicraft.admin")) {
+                    sender.sendMessage(Text.c(config.message("errors.no-permission", "#ff6961No permission.")))
+                    return true
+                }
+                sendVersionInfo(sender)
             }
             "settings" -> {
                 if (player == null) return true
@@ -64,22 +80,26 @@ class OmniCraftCommand(
                     player.sendMessage(Text.c(config.message("errors.no-permission", "#ff6961No permission.")))
                     return true
                 }
-                val category = args.getOrNull(1)
-                val query = args.drop(2).joinToString(" ").trim()
-                if (category == null || query.isBlank()) {
-                    player.sendMessage(Text.c("#ff6961Usage: /$label search <category> <text>"))
+                if (args.size < 2) {
+                    player.sendMessage(Text.c(config.message("usage.search", "#ff6961Usage: /$label search <keyword>")))
                     return true
                 }
-                val loaded = config.category(category)
-                if (loaded == null) {
-                    player.sendMessage(Text.c(config.message("errors.category-not-found", "#ff6961Category not found.")))
-                    return true
+                val maybeCategory = config.category(args[1])
+                if (maybeCategory != null && args.size >= 3) {
+                    val query = args.drop(2).joinToString(" ").trim()
+                    if (query.isBlank()) {
+                        player.sendMessage(Text.c(config.message("usage.search", "#ff6961Usage: /$label search <keyword>")))
+                        return true
+                    }
+                    menus.openSearch(player, query, maybeCategory.id)
+                } else {
+                    val query = args.drop(1).joinToString(" ").trim()
+                    if (query.isBlank()) {
+                        player.sendMessage(Text.c(config.message("usage.search", "#ff6961Usage: /$label search <keyword>")))
+                        return true
+                    }
+                    menus.openSearch(player, query, null)
                 }
-                if (!player.hasPermission(loaded.permission) && !player.hasPermission("omnicraft.open.${loaded.id}")) {
-                    player.sendMessage(Text.c(config.message("errors.no-category-permission", "#ff6961You cannot open this category.")))
-                    return true
-                }
-                menus.search(player, category, query)
             }
             "autocraft" -> {
                 if (player == null) return true
@@ -91,6 +111,16 @@ class OmniCraftCommand(
                 }
                 val failure = plugin.craftQueueService.start(player, recipe, amount)
                 if (failure != null) player.sendMessage(Text.c("#ff6961AutoCraft unavailable: $failure"))
+            }
+            "autocraft-plan" -> {
+                if (player == null) return true
+                val recipe = config.recipe(args.getOrNull(1) ?: "")
+                val amount = args.getOrNull(2)?.toIntOrNull() ?: 1
+                if (recipe == null) {
+                    player.sendMessage(Text.c("#ff6961Usage: /$label autocraft-plan <recipe> [amount]"))
+                    return true
+                }
+                menus.previewAutoCraftPlan(player, recipe, amount)
             }
             "autocraft-cancel" -> {
                 if (player == null) return true
@@ -145,7 +175,7 @@ class OmniCraftCommand(
                 }
                 val issues = config.validate()
                 if (issues.isEmpty()) {
-                    sender.sendMessage(Text.c("#71f79fOmniCraft config looks clean."))
+                    sender.sendMessage(Text.c(config.message("success.validate-clean", "#71f79fOmniCraft config looks clean.")))
                 } else {
                     sender.sendMessage(Text.c("#ff6961OmniCraft found ${issues.size} config issue(s):"))
                     issues.take(10).forEach { sender.sendMessage(Text.c("#ffd166- $it")) }
@@ -161,7 +191,10 @@ class OmniCraftCommand(
                     sender.sendMessage(Text.c("#ff6961Usage: /$label export <category>"))
                     return true
                 }
-                val file = archive.exportCategory(category)
+                val file = runCatching { archive.exportCategory(category) }.getOrElse {
+                    sender.sendMessage(Text.c("#ff6961Export failed: invalid category path."))
+                    return true
+                }
                 sender.sendMessage(Text.c("#71f79fExported $category to ${file.name}."))
             }
             "import" -> {
@@ -171,16 +204,20 @@ class OmniCraftCommand(
                 }
                 val category = args.getOrNull(1)
                 val fileName = args.getOrNull(2)
-                if (category == null || fileName == null) {
+                if (category == null || fileName == null || config.category(category) == null) {
                     sender.sendMessage(Text.c("#ff6961Usage: /$label import <category> <file.zip>"))
                     return true
                 }
-                val file = java.io.File(plugin.dataFolder, "exports/$fileName")
-                if (!file.exists()) {
+                val file = archive.resolveExport(fileName)
+                if (file == null) {
                     sender.sendMessage(Text.c("#ff6961Archive not found in exports folder."))
                     return true
                 }
-                archive.importCategory(category, file)
+                val importError = runCatching { archive.importCategory(category, file) }.exceptionOrNull()
+                if (importError != null) {
+                    sender.sendMessage(Text.c("#ff6961Import failed: archive path or contents are invalid."))
+                    return true
+                }
                 plugin.reloadAll()
                 sender.sendMessage(Text.c("#71f79fImported $category from ${file.name}."))
             }
@@ -191,13 +228,59 @@ class OmniCraftCommand(
 
     override fun onTabComplete(sender: CommandSender, command: Command, alias: String, args: Array<out String>): List<String> {
         return when (args.size) {
-            1 -> listOf("open", "settings", "browse", "search", "autocraft", "autocraft-cancel", "autocraft-status", "autocraft-resume", "reload", "debug", "validate", "export", "import").filter { it.startsWith(args[0], true) }
-            2 -> if (args[0].equals("autocraft", true)) {
+            1 -> listOf(
+                "open", "queue", "search", "version", "settings", "browse",
+                "autocraft", "autocraft-plan", "autocraft-cancel", "autocraft-status", "autocraft-resume",
+                "reload", "debug", "validate", "export", "import"
+            ).filter { it.startsWith(args[0], true) }
+            2 -> if (args[0].equals("autocraft", true) || args[0].equals("autocraft-plan", true)) {
                 config.categories.flatMap { category -> category.recipes.map { "${category.id}:${it.id}" } }.filter { it.startsWith(args[1], true) }
-            } else if (args[0].equals("open", true) || args[0].equals("export", true) || args[0].equals("import", true) || args[0].equals("search", true)) {
+            } else if (args[0].equals("open", true) || args[0].equals("export", true) || args[0].equals("import", true)) {
                 config.categories.map { it.id }.filter { it.startsWith(args[1], true) }
+            } else if (args[0].equals("search", true)) {
+                (config.categories.map { it.id } + config.categories.flatMap { it.recipes.map { r -> r.id } })
+                    .distinct()
+                    .filter { it.startsWith(args[1], true) }
             } else emptyList()
             else -> emptyList()
         }
+    }
+
+    private fun sendVersionInfo(sender: CommandSender) {
+        val snap = plugin.updateChecker.snapshot()
+        val header = config.message("update.version-header", "#7cf5ffOmniCraft v{version} ({platform})")
+            .replace("{version}", snap.currentVersion)
+            .replace("{platform}", plugin.platformLine)
+        sender.sendMessage(Text.c(header))
+        val statusLine = when (snap.status) {
+            UpdateCheckerService.CheckStatus.UP_TO_DATE -> config.message(
+                "update.version-latest",
+                "#71f79fStatus: Up to date (latest: {latest} via {source})"
+            )
+                .replace("{latest}", snap.latestVersion ?: snap.currentVersion)
+                .replace("{source}", snap.source)
+            UpdateCheckerService.CheckStatus.UPDATE_AVAILABLE -> config.message(
+                "update.version-outdated",
+                "#ffd166Status: Update available -> {latest} (installed: {current})"
+            )
+                .replace("{latest}", snap.latestVersion ?: "unknown")
+                .replace("{current}", snap.currentVersion)
+            UpdateCheckerService.CheckStatus.DISABLED -> config.message(
+                "update.version-pending",
+                "#8ea3b0Update check: {status}"
+            ).replace("{status}", "disabled")
+            UpdateCheckerService.CheckStatus.PENDING -> config.message(
+                "update.version-pending",
+                "#8ea3b0Update check: {status}"
+            ).replace("{status}", "in progress")
+            UpdateCheckerService.CheckStatus.FAILED -> config.message(
+                "update.version-pending",
+                "#8ea3b0Update check: {status}"
+            ).replace("{status}", "unavailable")
+        }
+        sender.sendMessage(Text.c(statusLine))
+        val urlLine = config.message("update.version-url", "#d6f7ffModrinth: {url}")
+            .replace("{url}", plugin.updateChecker.modrinthUrl())
+        sender.sendMessage(Text.c(urlLine))
     }
 }

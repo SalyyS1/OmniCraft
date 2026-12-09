@@ -43,6 +43,7 @@
         <tr><td><code>/oc validate</code></td><td><code>omnicraft.validate</code></td><td>Kiểm tra config/recipe.</td></tr>
         <tr><td><code>/oc debug recipe &lt;id&gt;</code></td><td><code>omnicraft.debug</code></td><td>Dry-run, không tiêu nguyên liệu.</td></tr>
         <tr><td><code>/oc autocraft &lt;recipe&gt; [amount]</code></td><td><code>omnicraft.auto-craft</code></td><td>Chạy queue AutoCraft online.</td></tr>
+<tr><td><code>/oc autocraft-plan &lt;recipe&gt; [amount]</code></td><td><code>omnicraft.auto-craft</code></td><td>Xem trước các node AutoCraft, không tiêu nguyên liệu.</td></tr>
         <tr><td><code>/oc autocraft-cancel</code></td><td><code>omnicraft.auto-craft</code></td><td>Hủy queue hiện tại.</td></tr>
         <tr><td><code>/oc autocraft-status</code></td><td><code>omnicraft.auto-craft</code></td><td>Xem node còn lại và trạng thái hiện tại.</td></tr>
         <tr><td><code>/oc autocraft-resume</code></td><td><code>omnicraft.auto-craft</code></td><td>Tiếp tục queue đã dừng an toàn trước khi restart.</td></tr>
@@ -87,7 +88,7 @@ outcome:
     name: Masterwork
     chance: 5.0
     lore: ["#ffd166A rare masterwork."]</code></pre>
-        <div class="callout">AutoCraft bật mặc định (có thể tắt bằng <code>features.auto-craft</code>): chỉ bật <code>auto-craft.enabled</code> cho recipe trung gian và dùng <code>/oc autocraft &lt;recipe&gt; [amount]</code>. Queue chạy khi online, ưu tiên inventory, chặn cycle/depth và hủy khi logout/reload. Sau restart, chỉ queue đang chờ mới được người chơi tự tiếp tục qua <code>/oc autocraft-resume</code>; craft đang commit không bao giờ bị phát lại.</div>
+<div class="callout">AutoCraft bật mặc định (có thể tắt bằng <code>features.auto-craft</code>): chỉ bật <code>auto-craft.enabled</code> cho recipe trung gian. Dùng <code>/oc autocraft-plan &lt;recipe&gt; [amount]</code> để xem trước node và <code>/oc autocraft &lt;recipe&gt; [amount]</code> để chạy queue. Preview không tiêu nguyên liệu. Queue chạy khi online, ưu tiên inventory, chặn cycle/depth và hủy khi logout/reload. Sau restart, chỉ queue đang chờ mới được người chơi tự tiếp tục qua <code>/oc autocraft-resume</code>; craft đang commit không bao giờ bị phát lại.</div>
       </section>
 
       <section id="rpg" class="canvas searchable"><h2>RPG progression nội bộ</h2><div class="grid two">

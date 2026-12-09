@@ -1,0 +1,67 @@
+id: refined_steel_ingot
+
+display:
+  name: "#b8d8e8Refined Steel Ingot"
+
+output:
+  mode: VANILLA
+  material: IRON_INGOT
+  amount: 1
+  uid: refined_steel_ingot
+  name: "#b8d8e8Refined Steel Ingot"
+  lore:
+    - "#8ea3b0Smelted alloy used for weapons and armor."
+
+ingredients:
+  iron_ingot:
+    amount: 4
+    item:
+      mode: VANILLA
+      material: IRON_INGOT
+      amount: 1
+  coal:
+    amount: 2
+    item:
+      mode: VANILLA
+      material: COAL
+      amount: 1
+
+requirements:
+  permission: ""
+  level: 0
+  money: 0.0
+  conditions: []
+
+craft:
+  left-amount: 1
+  right-amount: 16
+  shift-hard-cap: 512
+  cooldown-ms: 250
+
+craft-time:
+  enabled: false
+  seconds: 0
+  cancel-on-move: false
+  cancel-on-logout: true
+
+extraction:
+  enchant: DESTROY
+  gemstone: DESTROY
+  level: DESTROY
+  success-rate: 1.0
+
+limits:
+  daily: -1
+  weekly: -1
+
+auto-craft:
+  enabled: true
+  priority: 10
+
+options:
+  enabled: true
+  hidden: false
+  rare-broadcast: false
+  source-hints:
+    iron_ingot: "Smelt iron ore or buy from the server shop."
+    coal: "Mine coal ore underground."

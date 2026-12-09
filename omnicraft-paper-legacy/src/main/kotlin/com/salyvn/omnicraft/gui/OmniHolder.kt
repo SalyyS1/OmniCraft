@@ -2,6 +2,7 @@ package com.salyvn.omnicraft.gui
 
 import org.bukkit.inventory.Inventory
 import org.bukkit.inventory.InventoryHolder
+import java.util.UUID
 
 class OmniHolder(
     val type: GuiType,
@@ -11,7 +12,8 @@ class OmniHolder(
     val action: String? = null,
     val editorSlot: Int = -1,
     val page: Int = 0,
-    val itemType: String? = null
+    val itemType: String? = null,
+    val queueSlots: Map<Int, QueueSlotTarget> = emptyMap()
 ) : InventoryHolder {
     private var inventory: Inventory? = null
     override fun getInventory(): Inventory = inventory ?: error("Inventory is not attached")
@@ -20,10 +22,18 @@ class OmniHolder(
     }
 }
 
+sealed interface QueueSlotTarget {
+    data object ActiveTimedJob : QueueSlotTarget
+    data object ActiveAutoCraft : QueueSlotTarget
+    data class ReadyJob(val jobId: UUID) : QueueSlotTarget
+}
+
 enum class GuiType {
     MAIN,
     CATEGORY,
+    SEARCH,
     RECIPE,
+    QUEUE,
     SETTINGS,
     BROWSE,
     ADMIN_CATEGORY,

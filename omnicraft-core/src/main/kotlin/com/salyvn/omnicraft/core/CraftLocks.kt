@@ -27,6 +27,7 @@ class CraftLocks(private val timeoutMillis: Long = 10_000, private val now: () -
 
     fun unlockPlayer(playerId: UUID) {
         locks.keys.removeIf { it.first == playerId }
+        lastClick.remove(playerId)
     }
 
     fun throttle(playerId: UUID, cooldownMillis: Long): Boolean {

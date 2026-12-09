@@ -21,6 +21,7 @@ import com.salyvn.omnicraft.core.AdvancedEnchant
 import com.salyvn.omnicraft.core.AuraSkillsPolicy
 import com.salyvn.omnicraft.core.RecipeOptions
 import org.bukkit.Material
+import org.bukkit.entity.Player
 import org.bukkit.configuration.file.YamlConfiguration
 import java.io.File
 
@@ -56,18 +57,36 @@ class ConfigService(private val plugin: OmniCraftPlugin) {
     }
 
     fun recipeFile(categoryId: String, recipeId: String): File {
-        return File(plugin.dataFolder, "category/$categoryId/$recipeId.yml")
+        return safeRecipeFile(categoryId, recipeId)
+            ?: throw IllegalArgumentException("Unsafe category or recipe path")
+    }
+
+    /** Resolve the effective category permission without granting an implicit category node. */
+    fun categoryPermission(category: CraftCategory): String {
+        return category.permission.trim().takeIf { it.isNotEmpty() } ?: "omnicraft.use"
+    }
+
+    /** Explicit category nodes and legacy open nodes remain supported. */
+    fun hasCategoryPermission(player: Player, category: CraftCategory): Boolean {
+        return player.hasPermission(categoryPermission(category)) ||
+            player.hasPermission("omnicraft.open.${category.id}")
     }
 
     fun saveRecipe(recipe: CraftRecipe) {
         plugin.cancelActiveCrafting("cancelled: recipe updated")
-        writer.saveAtomic(recipeFile(recipe.categoryId, recipe.id), recipe)
+        val target = safeRecipeFile(recipe.categoryId, recipe.id)
+        if (target == null) {
+            plugin.logger.warning("Refused to save recipe with unsafe path: ${recipe.categoryId}:${recipe.id}")
+            return
+        }
+        writer.saveAtomic(target, recipe)
         reload()
     }
 
     fun deleteRecipe(categoryId: String, recipeId: String): Boolean {
         plugin.cancelActiveCrafting("cancelled: recipe updated")
-        val deleted = recipeFile(categoryId, recipeId).delete()
+        val target = safeRecipeFile(categoryId, recipeId) ?: return false
+        val deleted = target.delete()
         reload()
         return deleted
     }
@@ -143,21 +162,26 @@ class ConfigService(private val plugin: OmniCraftPlugin) {
         val configCategories = plugin.config.getMapList("main-menu.categories")
         return configCategories.mapNotNull { raw ->
             val id = raw["id"]?.toString() ?: return@mapNotNull null
+            if (safeCategoryDirectory(id) == null) {
+                plugin.logger.warning("Ignoring category with unsafe path: $id")
+                return@mapNotNull null
+            }
             CraftCategory(
                 id = id,
                 title = raw["title"]?.toString() ?: id,
                 icon = raw["icon"]?.toString() ?: Material.CRAFTING_TABLE.name,
                 slot = raw["slot"]?.toString()?.toIntOrNull() ?: 10,
-                permission = raw["permission"]?.toString() ?: "omnicraft.category.$id",
+                permission = raw["permission"]?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: "omnicraft.use",
                 recipes = loadRecipes(id)
             )
         }
     }
 
     private fun loadRecipes(categoryId: String): List<CraftRecipe> {
-        val folder = File(plugin.dataFolder, "category/$categoryId")
+        val folder = safeCategoryDirectory(categoryId) ?: return emptyList()
         if (!folder.exists()) return emptyList()
         return folder.listFiles { file -> file.isFile && file.extension.equals("yml", true) }
+            ?.filter { it.canonicalFile.toPath().startsWith(folder.toPath()) }
             ?.mapNotNull { loadRecipe(categoryId, it) }
             ?: emptyList()
     }
@@ -296,6 +320,20 @@ class ConfigService(private val plugin: OmniCraftPlugin) {
                 destroyRate = parts.getOrNull(3)?.trim()?.toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: 0.0
             )
         }
+    }
+
+    private fun safeCategoryDirectory(categoryId: String): File? {
+        val root = File(plugin.dataFolder, "category").canonicalFile
+        val candidate = File(root, categoryId).canonicalFile
+        if (candidate == root || !candidate.toPath().startsWith(root.toPath())) return null
+        return candidate
+    }
+
+    private fun safeRecipeFile(categoryId: String, recipeId: String): File? {
+        val category = safeCategoryDirectory(categoryId) ?: return null
+        val candidate = File(category, "$recipeId.yml").canonicalFile
+        if (!candidate.toPath().startsWith(category.toPath())) return null
+        return candidate
     }
 
     private fun extractionMode(value: String?): ExtractionMode {

@@ -1,0 +1,23 @@
+name: Sync Modrinth Description
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "README.md"
+  workflow_dispatch:
+
+jobs:
+  sync-description:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Update Modrinth project body from README.md
+        uses: funnyboy-roks/modrinth-auto-description@v1
+        with:
+          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+          project-id: rnYvADwE
+          file: README.md

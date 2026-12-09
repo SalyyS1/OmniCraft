@@ -1,0 +1,74 @@
+id: ember_core
+
+display:
+  name: "#ff9f43Ember Core"
+
+output:
+  mode: VANILLA
+  material: MAGMA_CREAM
+  amount: 1
+  uid: ember_core
+  name: "#ff9f43Ember Core"
+  lore:
+    - "#8ea3b0Condensed thermal catalyst for relic crafting."
+
+ingredients:
+  blaze_powder:
+    amount: 6
+    item:
+      mode: VANILLA
+      material: BLAZE_POWDER
+      amount: 1
+  quartz:
+    amount: 4
+    item:
+      mode: VANILLA
+      material: QUARTZ
+      amount: 1
+  redstone:
+    amount: 8
+    item:
+      mode: VANILLA
+      material: REDSTONE
+      amount: 1
+
+requirements:
+  permission: ""
+  level: 0
+  money: 0.0
+  conditions: []
+
+craft:
+  left-amount: 1
+  right-amount: 8
+  shift-hard-cap: 128
+  cooldown-ms: 250
+
+craft-time:
+  enabled: false
+  seconds: 0
+  cancel-on-move: false
+  cancel-on-logout: true
+
+extraction:
+  enchant: DESTROY
+  gemstone: DESTROY
+  level: DESTROY
+  success-rate: 1.0
+
+limits:
+  daily: -1
+  weekly: -1
+
+auto-craft:
+  enabled: true
+  priority: 10
+
+options:
+  enabled: true
+  hidden: false
+  rare-broadcast: false
+  source-hints:
+    blaze_powder: "Craft from blaze rods."
+    quartz: "Mine Nether quartz ore."
+    redstone: "Mine redstone ore underground."

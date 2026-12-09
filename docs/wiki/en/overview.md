@@ -15,12 +15,14 @@ OmniCraft is an RPG/MMO crafting station for Paper. The plugin validates materia
 - Left click crafts the standard amount; right click crafts a batch; Shift crafts the largest amount permitted by inventory and recipe limits.
 - Timed recipes revalidate materials and requirements when they finish.
 - Favorites, search, and the craftable-only filter are available in category menus.
+- A category uses its configured permission when present; a blank permission falls back to `omnicraft.use`.
 
 ## Administrators
 
 - `/oc browse`: create and edit recipes in the GUI.
 - `/oc validate`: find invalid recipes before publishing them.
 - `/oc debug recipe <id>`: inspect craftability without consuming materials.
+- `/oc autocraft-plan <recipe> [amount]`: preview the recursive AutoCraft steps without consuming materials.
 - `/oc export` and `/oc import`: move a category through a zip file.
 
 ## Integrations
@@ -74,7 +76,7 @@ auraskills:
   experience: 12.5
 ```
 
-AutoCraft is globally enabled by default, but can be disabled with `features.auto-craft: false`. Mark **only intermediary recipes** with `auto-craft.enabled: true`, then use the **AutoCraft** button on the recipe screen or `/oc autocraft <recipe> [amount]`. The system prefers materials already in inventory, chooses sources by `priority` then key, detects cycles and depth limits, and cancels the queue on logout or reload. Every node uses the same transaction, quota, Vault, and craft-time safeguards as a normal craft. `auto-craft.max-active-runs` and `max-target-crafts` keep server load within fixed limits.
+AutoCraft is globally enabled by default, but can be disabled with `features.auto-craft: false`. Mark **only intermediary recipes** with `auto-craft.enabled: true`, then use `/oc autocraft-plan <recipe> [amount]` to inspect the deterministic prerequisite steps or start the queue with the **AutoCraft** button or `/oc autocraft <recipe> [amount]`. Preview does not consume materials or persist a queue. The system prefers materials already in inventory, chooses sources by `priority` then key, detects cycles and depth limits, and cancels the queue on logout or reload. Every node uses the same transaction, quota, Vault, permission, and craft-time safeguards as a normal craft. `auto-craft.max-active-runs` and `max-target-crafts` keep server load within fixed limits.
 
 AuraSkills is a soft dependency: without it, OmniCraft starts normally. Only recipes with an `auraskills` block require it, and XP is awarded only after the crafting transaction commits.
 

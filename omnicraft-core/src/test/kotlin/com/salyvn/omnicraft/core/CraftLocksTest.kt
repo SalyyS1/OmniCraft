@@ -39,4 +39,15 @@ class CraftLocksTest {
         assertFalse(locks.tryLock(player, RecipeKey.of("weapons", "sword")))
         assertEquals("weapons:sword", RecipeKey.of(" Weapons ", "SWORD").toString())
     }
+
+    @Test
+    fun `unlocking a player clears click throttle state`() {
+        val locks = CraftLocks()
+        val player = UUID.randomUUID()
+
+        assertTrue(locks.throttle(player, 500))
+        locks.unlockPlayer(player)
+
+        assertTrue(locks.throttle(player, 500))
+    }
 }

@@ -16,9 +16,9 @@ class CraftOutcomeResolver {
         require(crafts > 0) { "crafts must be positive" }
         val policy = recipe.outcome
         val random = Random(seed)
-        val criticalChance = policy.criticalChance.coerceIn(0.0, 100.0)
-        val byproductChance = policy.byproductChance.coerceIn(0.0, 100.0)
-        val qualityChance = if (policy.quality.name.isNullOrBlank()) 0.0 else policy.quality.chance.coerceIn(0.0, 100.0)
+        val criticalChance = effectiveChance(policy.criticalChance)
+        val byproductChance = effectiveChance(policy.byproductChance)
+        val qualityChance = if (policy.quality.name.isNullOrBlank()) 0.0 else effectiveChance(policy.quality.chance)
         val bonus = policy.criticalBonusCrafts.coerceIn(0, 64)
         var criticals = 0
         var byproducts = 0
@@ -34,13 +34,24 @@ class CraftOutcomeResolver {
 
     fun maximum(recipe: CraftRecipe, crafts: Int): CraftOutcome {
         require(crafts > 0) { "crafts must be positive" }
-        val bonus = recipe.outcome.criticalBonusCrafts.coerceIn(0, 64)
+        val policy = recipe.outcome
+        val criticalChance = effectiveChance(policy.criticalChance)
+        val byproductChance = effectiveChance(policy.byproductChance)
+        val qualityChance = if (policy.quality.name.isNullOrBlank()) 0.0 else effectiveChance(policy.quality.chance)
+        val criticals = if (criticalChance > 0.0) crafts else 0
+        val byproducts = if (policy.byproduct != null && byproductChance > 0.0) crafts else 0
+        val qualityCrafts = if (qualityChance > 0.0) crafts else 0
+        val bonus = policy.criticalBonusCrafts.coerceIn(0, 64)
         return CraftOutcome(
             0L,
-            Math.addExact(crafts, Math.multiplyExact(crafts, bonus)),
-            crafts,
-            if (recipe.outcome.byproduct == null) 0 else crafts,
-            if (recipe.outcome.quality.name.isNullOrBlank() || recipe.outcome.quality.chance <= 0.0) 0 else crafts
+            Math.addExact(crafts, Math.multiplyExact(criticals, bonus)),
+            criticals,
+            byproducts,
+            qualityCrafts
         )
+    }
+
+    private fun effectiveChance(chance: Double): Double {
+        return if (chance.isFinite()) chance.coerceIn(0.0, 100.0) else 0.0
     }
 }

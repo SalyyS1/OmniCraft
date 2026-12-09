@@ -1,0 +1,83 @@
+id: phoenix_charm
+
+display:
+  name: "#ffd166Phoenix Charm"
+
+output:
+  mode: VANILLA
+  material: TOTEM_OF_UNDYING
+  amount: 1
+  uid: phoenix_charm
+  name: "#ffd166Phoenix Charm"
+  lore:
+    - "#d6f7ffChannelled relic forged from twin ember cores."
+
+ingredients:
+  ember_core:
+    amount: 2
+    item:
+      mode: VANILLA
+      material: MAGMA_CREAM
+      uid: ember_core
+      name: "#ff9f43Ember Core"
+      amount: 1
+  gold_block:
+    amount: 1
+    item:
+      mode: VANILLA
+      material: GOLD_BLOCK
+      amount: 1
+  ender_pearl:
+    amount: 4
+    item:
+      mode: VANILLA
+      material: ENDER_PEARL
+      amount: 1
+
+requirements:
+  permission: ""
+  level: 0
+  money: 0.0
+  conditions: []
+
+craft:
+  left-amount: 1
+  right-amount: 4
+  shift-hard-cap: 16
+  cooldown-ms: 500
+
+craft-time:
+  enabled: true
+  seconds: 12
+  cancel-on-move: false
+  cancel-on-logout: true
+  quantity-scaling: LINEAR
+  minimum-seconds: 6
+  maximum-seconds: 180
+
+extraction:
+  enchant: DESTROY
+  gemstone: DESTROY
+  level: DESTROY
+  success-rate: 1.0
+
+outcome:
+  byproduct:
+    chance: 50.0
+    item:
+      mode: VANILLA
+      material: BLAZE_POWDER
+      amount: 2
+
+limits:
+  daily: -1
+  weekly: -1
+
+options:
+  enabled: true
+  hidden: false
+  rare-broadcast: true
+  source-hints:
+    ember_core: "Craft in Relics or queue via AutoCraft."
+    gold_block: "Compact nine gold ingots."
+    ender_pearl: "Drop from Endermen."

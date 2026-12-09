@@ -5,12 +5,14 @@ import com.salyvn.omnicraft.config.ConfigService
 import com.salyvn.omnicraft.core.CraftCalculator
 import com.salyvn.omnicraft.core.CraftClickMode
 import com.salyvn.omnicraft.core.CraftDurationPolicy
+import com.salyvn.omnicraft.core.CraftJob
 import com.salyvn.omnicraft.core.CraftJobStopReason
 import com.salyvn.omnicraft.core.CraftLocks
 import com.salyvn.omnicraft.core.CraftMatcher
 import com.salyvn.omnicraft.core.CraftOutcomeResolver
 import com.salyvn.omnicraft.core.CraftRecipe
 import com.salyvn.omnicraft.core.ExtractionMode
+import com.salyvn.omnicraft.core.ProgressBar
 import com.salyvn.omnicraft.core.RecipeKey
 import com.salyvn.omnicraft.hook.HookService
 import com.salyvn.omnicraft.item.ItemAdapter
@@ -18,6 +20,8 @@ import com.salyvn.omnicraft.util.Text
 import org.bukkit.GameMode
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 
 class CraftService(
@@ -27,14 +31,95 @@ class CraftService(
     private val usage: UsageService,
     private val audit: AuditService
 ) {
+    data class ReadyCraftJob(
+        val jobId: UUID,
+        val recipeKey: RecipeKey,
+        val amount: Int,
+        val completedAtMillis: Long
+    )
+
     private val calculator = CraftCalculator()
     private val speedProvider = CraftSpeedProvider(plugin, hooks)
     private val stations = CraftStationService()
     private val outcomes = CraftOutcomeResolver()
     private val jobs = CraftJobService(plugin)
-    private val locks = CraftLocks(plugin.config.getLong("anti-dupe.lock-timeout-ms", 10_000).coerceAtLeast(1))
+    private val locks = CraftLocks()
+    private val readyJobsMap = ConcurrentHashMap<UUID, MutableList<ReadyCraftJob>>()
 
-    fun isBusy(playerId: java.util.UUID): Boolean = jobs.activeJob(playerId) != null
+    var onJobUpdated: ((UUID) -> Unit)? = null
+
+    fun isBusy(playerId: UUID): Boolean = jobs.activeJob(playerId) != null
+
+    fun activeJob(playerId: UUID): CraftJob? = jobs.activeJob(playerId)
+
+    fun remainingSeconds(playerId: UUID): Int = jobs.remainingSeconds(playerId)
+
+    fun readyJobs(playerId: UUID): List<ReadyCraftJob> = readyJobsMap[playerId]?.toList() ?: emptyList()
+
+    fun claimReadyJob(player: Player, jobId: UUID, afterClaim: () -> Unit = {}) {
+        val list = readyJobsMap[player.uniqueId] ?: return
+        val index = list.indexOfFirst { it.jobId == jobId }
+        if (index < 0) return
+        val entry = list[index]
+        val recipe = config.recipe(entry.recipeKey.categoryId, entry.recipeKey.recipeId)
+        if (recipe == null) {
+            list.removeAt(index)
+            if (list.isEmpty()) readyJobsMap.remove(player.uniqueId)
+            player.sendMessage(Text.c(config.message("errors.recipe-not-found", "#ff6961Recipe not found.")))
+            afterClaim()
+            return
+        }
+        val recipeKey = RecipeKey.of(recipe)
+        if (!locks.tryLock(player.uniqueId, recipeKey)) {
+            player.sendMessage(Text.c(config.message("errors.locked", "#ff6961This recipe is already processing.")))
+            return
+        }
+        runTransaction(
+            player = player,
+            recipe = recipe,
+            mode = CraftClickMode.LEFT,
+            reopen = afterClaim,
+            requestedCrafts = entry.amount,
+            completed = { committed ->
+                if (committed) {
+                    readyJobsMap[player.uniqueId]?.removeAll { it.jobId == jobId }
+                    if (readyJobsMap[player.uniqueId]?.isEmpty() == true) readyJobsMap.remove(player.uniqueId)
+                }
+                onJobUpdated?.invoke(player.uniqueId)
+            }
+        )
+    }
+
+    fun cancelReadyJob(player: Player, jobId: UUID): Boolean {
+        val list = readyJobsMap[player.uniqueId] ?: return false
+        val removed = list.removeAll { it.jobId == jobId }
+        if (list.isEmpty()) readyJobsMap.remove(player.uniqueId)
+        if (removed) {
+            player.sendMessage(Text.c(config.message("queue.ready-dismissed", "#ffd166Removed ready craft from queue.")))
+            onJobUpdated?.invoke(player.uniqueId)
+        }
+        return removed
+    }
+
+    private enum class AccessFailure { USE, CATEGORY, AUTO_CRAFT }
+
+    private fun accessFailure(player: Player, recipe: CraftRecipe, automated: Boolean = false): AccessFailure? {
+        if (!player.hasPermission("omnicraft.use")) return AccessFailure.USE
+        val category = config.category(recipe.categoryId) ?: return AccessFailure.CATEGORY
+        if (!config.hasCategoryPermission(player, category)) return AccessFailure.CATEGORY
+        if (automated && !player.hasPermission("omnicraft.auto-craft")) return AccessFailure.AUTO_CRAFT
+        return null
+    }
+
+    private fun ensureCraftAccess(player: Player, recipe: CraftRecipe, automated: Boolean = false): Boolean {
+        val failure = accessFailure(player, recipe, automated) ?: return true
+        val message = when (failure) {
+            AccessFailure.USE, AccessFailure.AUTO_CRAFT -> config.message("errors.no-permission", "#ff6961No permission.")
+            AccessFailure.CATEGORY -> config.message("errors.no-category-permission", "#ff6961You cannot open this category.")
+        }
+        player.sendMessage(Text.c(message))
+        return false
+    }
 
     fun isServerLoadSafe(): Boolean {
         val minimumTps = plugin.config.getDouble("anti-dupe.minimum-tps", 16.0).coerceIn(1.0, 20.0)
@@ -43,6 +128,7 @@ class CraftService(
     }
 
     fun craft(player: Player, recipe: CraftRecipe, mode: CraftClickMode, reopen: () -> Unit = {}) {
+        if (!ensureCraftAccess(player, recipe)) return
         if (!isServerLoadSafe()) {
             player.sendMessage(Text.c(config.message("errors.server-busy", "#ff6961Crafting is paused while the server is busy.")))
             return
@@ -82,33 +168,46 @@ class CraftService(
 
     fun shutdown() {
         jobs.shutdown()
+        readyJobsMap.clear()
         locks.clear()
     }
 
-    fun cancelPlayer(playerId: java.util.UUID, reason: CraftJobStopReason = CraftJobStopReason.PLAYER_CANCELLED) {
+    fun cancelPlayer(playerId: UUID, reason: CraftJobStopReason = CraftJobStopReason.PLAYER_CANCELLED) {
         jobs.cancel(playerId, reason)
         locks.unlockPlayer(playerId)
+        onJobUpdated?.invoke(playerId)
     }
 
     fun cancelAll(reason: CraftJobStopReason = CraftJobStopReason.PLAYER_CANCELLED) {
         jobs.cancelAll(reason)
+        readyJobsMap.clear()
         locks.clear()
     }
 
-    fun cancelOnMove(playerId: java.util.UUID) {
+    fun cancelOnMove(playerId: UUID) {
         val job = jobs.activeJob(playerId) ?: return
         val recipe = config.recipe(job.recipeKey.categoryId, job.recipeKey.recipeId) ?: return cancelPlayer(playerId, CraftJobStopReason.MOVED)
         if (recipe.craftTime.cancelOnMove) cancelPlayer(playerId, CraftJobStopReason.MOVED)
     }
 
-    fun cancelOnLogout(playerId: java.util.UUID) {
-        val job = jobs.activeJob(playerId) ?: return
+    fun cancelOnLogout(playerId: UUID) {
+        readyJobsMap.remove(playerId)
+        val job = jobs.activeJob(playerId) ?: run {
+            // The click throttle is player state too; clear it even without a timed job.
+            locks.unlockPlayer(playerId)
+            return
+        }
         val recipe = config.recipe(job.recipeKey.categoryId, job.recipeKey.recipeId) ?: return cancelPlayer(playerId, CraftJobStopReason.LOGOUT)
         if (recipe.craftTime.cancelOnLogout) cancelPlayer(playerId, CraftJobStopReason.LOGOUT)
+        else locks.unlockPlayer(playerId)
     }
 
     /** Runs one exact queue node through the same transaction coordinator as GUI crafting. */
     fun executeAutomated(player: Player, recipe: CraftRecipe, crafts: Int, completed: (Boolean) -> Unit): Boolean {
+        if (!ensureCraftAccess(player, recipe, automated = true)) {
+            completed(false)
+            return true
+        }
         if (!isServerLoadSafe()) return false
         if (plugin.config.getBoolean("anti-dupe.block-creative", true) && player.gameMode in setOf(GameMode.CREATIVE, GameMode.SPECTATOR)) return false
         if (crafts <= 0 || !locks.tryLock(player.uniqueId, RecipeKey.of(recipe))) return false
@@ -120,9 +219,9 @@ class CraftService(
                 return true
             }
             val duration = CraftDurationPolicy.calculate(recipe.craftTime, crafts, speedProvider.modifiers(player, recipe))
-            startCountdown(player, recipe, CraftClickMode.LEFT, duration.effectiveSeconds, {}, crafts, completed)
+            startCountdown(player, recipe, CraftClickMode.LEFT, duration.effectiveSeconds, {}, crafts, completed, automated = true)
         } else {
-            runTransaction(player, recipe, CraftClickMode.LEFT, {}, crafts, completed)
+            runTransaction(player, recipe, CraftClickMode.LEFT, {}, crafts, completed, automated = true)
         }
         return true
     }
@@ -134,31 +233,81 @@ class CraftService(
         seconds: Int,
         reopen: () -> Unit,
         requestedCrafts: Int? = null,
-        completed: (Boolean) -> Unit = {}
+        completed: (Boolean) -> Unit = {},
+        automated: Boolean = false
     ) {
         player.closeInventory()
         val requested = requestedCrafts ?: calculator.requestedAmount(recipe, mode, check(player, recipe).craftableAmount).coerceAtLeast(1)
-        val job = jobs.start(player.uniqueId, RecipeKey.of(recipe), requested, seconds, tick@{ remaining ->
+        val totalSeconds = seconds.coerceAtLeast(1)
+        val barLength = plugin.config.getInt("queue.progress-bar-length", 10).coerceIn(4, 30)
+        val job = jobs.start(player, RecipeKey.of(recipe), requested, totalSeconds, tick@{ remaining ->
             if (!player.isOnline) {
                 cancelPlayer(player.uniqueId, CraftJobStopReason.LOGOUT)
                 return@tick
             }
-            player.showTitle(net.kyori.adventure.title.Title.title(
-                Text.c(config.message("titles.crafting", "#7cf5ffCrafting")),
-                Text.c(config.message("titles.countdown", "#d6f7ffFinishing in {seconds}s").replace("{seconds}", remaining.toString()))
-            ))
+            if (plugin.config.getBoolean("craft-time.title-each-second", true)) {
+                player.showTitle(net.kyori.adventure.title.Title.title(
+                    Text.c(config.message("titles.crafting", "#7cf5ffCrafting")),
+                    Text.c(config.message("titles.countdown", "#d6f7ffFinishing in {seconds}s").replace("{seconds}", remaining.toString()))
+                ))
+            }
+            if (plugin.config.getBoolean("queue.actionbar-progress", true)) {
+                val elapsed = (totalSeconds - remaining).coerceIn(0, totalSeconds)
+                val bar = ProgressBar.render(elapsed, totalSeconds, barLength)
+                val percent = ProgressBar.percent(elapsed, totalSeconds)
+                val actionBar = config.message(
+                    "queue.actionbar",
+                    "#7cf5ffCrafting {item} #d6f7ff{bar} #71f79f{percent}% #8ea3b0({seconds}s)"
+                )
+                    .replace("{item}", recipe.displayName)
+                    .replace("{bar}", bar)
+                    .replace("{percent}", percent.toString())
+                    .replace("{seconds}", remaining.toString())
+                    .replace("{amount}", requested.toString())
+                player.sendActionBar(Text.c(actionBar))
+            }
+            onJobUpdated?.invoke(player.uniqueId)
         }, {
-            runTransaction(player, recipe, mode, reopen, requested, completed)
+            val manualClaim = !automated && plugin.config.getBoolean("queue.manual-claim", true)
+            if (manualClaim) {
+                locks.unlock(player.uniqueId, RecipeKey.of(recipe))
+                val maxReady = plugin.config.getInt("queue.max-ready-jobs", 14).coerceIn(1, 28)
+                val readyList = readyJobsMap.getOrPut(player.uniqueId) { mutableListOf() }
+                if (readyList.size < maxReady) {
+                    readyList += ReadyCraftJob(UUID.randomUUID(), RecipeKey.of(recipe), requested, System.currentTimeMillis())
+                    val notice = config.message(
+                        "queue.ready-notice",
+                        "#71f79fCraft ready: {amount}x {item}. Open /oc queue to claim."
+                    )
+                        .replace("{amount}", requested.toString())
+                        .replace("{item}", recipe.displayName)
+                    player.sendMessage(Text.c(notice))
+                    if (plugin.config.getBoolean("queue.actionbar-progress", true)) {
+                        player.sendActionBar(Text.c(notice))
+                    }
+                    completed(true)
+                    onJobUpdated?.invoke(player.uniqueId)
+                } else {
+                    runTransaction(player, recipe, mode, reopen, requested, completed, automated)
+                }
+            } else {
+                runTransaction(player, recipe, mode, reopen, requested, completed, automated)
+            }
         }, {
             locks.unlock(player.uniqueId, RecipeKey.of(recipe))
             completed(false)
             player.sendMessage(Text.c(config.message("titles.cancelled", "#ff6961Craft cancelled")))
-            plugin.server.scheduler.runTask(plugin, Runnable { reopen() })
+            onJobUpdated?.invoke(player.uniqueId)
+            if (plugin.config.getBoolean("craft-time.reopen-menu", true)) {
+                player.scheduler.run(plugin, { _ -> reopen() }, null)
+            }
         })
         if (job == null) {
             locks.unlock(player.uniqueId, RecipeKey.of(recipe))
             completed(false)
             player.sendMessage(Text.c(config.message("errors.locked", "#ff6961This recipe is already processing.")))
+        } else {
+            onJobUpdated?.invoke(player.uniqueId)
         }
     }
 
@@ -168,7 +317,8 @@ class CraftService(
         mode: CraftClickMode,
         reopen: () -> Unit,
         requestedCrafts: Int? = null,
-        completed: (Boolean) -> Unit = {}
+        completed: (Boolean) -> Unit = {},
+        automated: Boolean = false
     ) {
         var usageReservation: UsageService.Reservation? = null
         var reservedAmount = 0
@@ -177,6 +327,10 @@ class CraftService(
         var chargedMoney = 0.0
         var inventoryBeforeMutation: Array<ItemStack?>? = null
         try {
+            if (!ensureCraftAccess(player, recipe, automated)) {
+                audit.record(player, recipe, requestedCrafts ?: 0, "fail", "permission")
+                return
+            }
             if (!isServerLoadSafe()) {
                 audit.record(player, recipe, 0, "fail", "server-busy")
                 player.sendMessage(Text.c(config.message("errors.server-busy", "#ff6961Crafting is paused while the server is busy.")))
@@ -325,14 +479,15 @@ class CraftService(
             runCatching { completed(committed) }
                 .onFailure { plugin.logger.warning("craft completion callback failed: ${it.message}") }
             locks.unlock(player.uniqueId, RecipeKey.of(recipe))
-            plugin.server.scheduler.runTask(plugin, Runnable { reopen() })
+            player.scheduler.run(plugin, { _ -> reopen() }, null)
         }
     }
 
     fun check(player: Player, recipe: CraftRecipe) = calculator.check(
         recipe = recipe,
         inventory = ItemAdapter.inventoryEntries(player.inventory.storageContents),
-        hasPermission = recipe.requirements.permission?.let { player.hasPermission(it) } ?: true,
+        hasPermission = accessFailure(player, recipe) == null &&
+            (recipe.requirements.permission?.takeIf { it.isNotBlank() }?.let { player.hasPermission(it) } ?: true),
         level = player.level,
         money = hooks.balance(player),
         deniedConditions = hooks.deniedConditions(player, recipe.requirements.papiConditions)

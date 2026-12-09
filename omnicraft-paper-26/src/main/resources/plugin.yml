@@ -1,7 +1,8 @@
 name: OmniCraft
-version: "0.1.0"
+version: "1.0.0"
 main: com.salyvn.omnicraft.OmniCraft26Plugin
 api-version: "26.1"
+folia-supported: true
 authors: [SalyVn]
 description: OmniCraft build for the Paper 26.x line.
 softdepend:
@@ -10,6 +11,7 @@ softdepend:
   - AdvancedEnchantments
   - Vault
   - PlaceholderAPI
+  - AuraSkills
   - OmniGemStone
   - OmniEnchants
   - OmniTooltips
@@ -41,3 +43,5 @@ permissions:
     default: op
   omnicraft.bypass.craft-time:
     default: op
+  omnicraft.auto-craft:
+    default: true

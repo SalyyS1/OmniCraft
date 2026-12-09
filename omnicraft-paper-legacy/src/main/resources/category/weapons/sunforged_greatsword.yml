@@ -1,0 +1,95 @@
+id: sunforged_greatsword
+
+display:
+  name: "#ffd166Sunforged Greatsword"
+
+output:
+  mode: VANILLA
+  material: NETHERITE_SWORD
+  amount: 1
+  uid: sunforged_greatsword
+  name: "#ffd166Sunforged Greatsword"
+  lore:
+    - "#d6f7ffTempered in blaze fire over a steel core."
+    - "#ffd166Supports multi-step AutoCraft from raw materials."
+
+ingredients:
+  steel_sword:
+    amount: 1
+    item:
+      mode: VANILLA
+      material: IRON_SWORD
+      uid: steel_sword
+      name: "#7cf5ffSteel Sword"
+      amount: 1
+  refined_steel_ingot:
+    amount: 4
+    item:
+      mode: VANILLA
+      material: IRON_INGOT
+      uid: refined_steel_ingot
+      name: "#b8d8e8Refined Steel Ingot"
+      amount: 1
+  blaze_powder:
+    amount: 8
+    item:
+      mode: VANILLA
+      material: BLAZE_POWDER
+      amount: 1
+  gold_ingot:
+    amount: 4
+    item:
+      mode: VANILLA
+      material: GOLD_INGOT
+      amount: 1
+
+requirements:
+  permission: ""
+  level: 0
+  money: 0.0
+  conditions: []
+
+craft:
+  left-amount: 1
+  right-amount: 4
+  shift-hard-cap: 16
+  cooldown-ms: 500
+
+craft-time:
+  enabled: true
+  seconds: 8
+  cancel-on-move: false
+  cancel-on-logout: true
+  quantity-scaling: LINEAR
+  minimum-seconds: 4
+  maximum-seconds: 120
+
+extraction:
+  enchant: EXTRACT
+  gemstone: DESTROY
+  level: DESTROY
+  success-rate: 1.0
+
+outcome:
+  critical:
+    chance: 15.0
+    bonus-crafts: 1
+  quality:
+    name: "Masterwork"
+    chance: 25.0
+    lore:
+      - "#ffd166Forged with masterwork precision."
+
+limits:
+  daily: -1
+  weekly: -1
+
+options:
+  enabled: true
+  hidden: false
+  rare-broadcast: true
+  source-hints:
+    steel_sword: "Craft in Weapons or use AutoCraft."
+    refined_steel_ingot: "Craft from iron ingots and coal in Weapons."
+    blaze_powder: "Drop from Blazes in the Nether."
+    gold_ingot: "Smelt gold ore."

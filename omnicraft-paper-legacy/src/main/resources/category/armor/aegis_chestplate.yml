@@ -1,0 +1,75 @@
+id: aegis_chestplate
+
+display:
+  name: "#7cf5ffAegis Chestplate"
+
+output:
+  mode: VANILLA
+  material: DIAMOND_CHESTPLATE
+  amount: 1
+  uid: aegis_chestplate
+  name: "#7cf5ffAegis Chestplate"
+  lore:
+    - "#d6f7ffHeavy chestplate reinforced with tempered plates."
+
+ingredients:
+  tempered_plate:
+    amount: 4
+    item:
+      mode: VANILLA
+      material: HEAVY_WEIGHTED_PRESSURE_PLATE
+      uid: tempered_plate
+      name: "#b8d8e8Tempered Armor Plate"
+      amount: 1
+  diamond:
+    amount: 4
+    item:
+      mode: VANILLA
+      material: DIAMOND
+      amount: 1
+
+requirements:
+  permission: ""
+  level: 0
+  money: 0.0
+  conditions: []
+
+craft:
+  left-amount: 1
+  right-amount: 4
+  shift-hard-cap: 16
+  cooldown-ms: 400
+
+craft-time:
+  enabled: true
+  seconds: 10
+  cancel-on-move: false
+  cancel-on-logout: true
+  quantity-scaling: LINEAR
+  minimum-seconds: 5
+  maximum-seconds: 120
+
+extraction:
+  enchant: EXTRACT
+  gemstone: DESTROY
+  level: DESTROY
+  success-rate: 1.0
+
+outcome:
+  quality:
+    name: "Reinforced"
+    chance: 20.0
+    lore:
+      - "#7cf5ffBuilt for frontline encounters."
+
+limits:
+  daily: -1
+  weekly: -1
+
+options:
+  enabled: true
+  hidden: false
+  rare-broadcast: false
+  source-hints:
+    tempered_plate: "Craft in Armor or use AutoCraft."
+    diamond: "Mine diamond ore at deep slate levels."

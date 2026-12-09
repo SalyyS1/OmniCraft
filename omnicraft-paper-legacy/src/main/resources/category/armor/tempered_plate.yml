@@ -1,0 +1,69 @@
+id: tempered_plate
+
+display:
+  name: "#b8d8e8Tempered Armor Plate"
+
+output:
+  mode: VANILLA
+  material: HEAVY_WEIGHTED_PRESSURE_PLATE
+  amount: 1
+  uid: tempered_plate
+  name: "#b8d8e8Tempered Armor Plate"
+  lore:
+    - "#8ea3b0Reinforced plating for heavy armor crafting."
+
+ingredients:
+  refined_steel_ingot:
+    amount: 2
+    item:
+      mode: VANILLA
+      material: IRON_INGOT
+      uid: refined_steel_ingot
+      name: "#b8d8e8Refined Steel Ingot"
+      amount: 1
+  leather:
+    amount: 2
+    item:
+      mode: VANILLA
+      material: LEATHER
+      amount: 1
+
+requirements:
+  permission: ""
+  level: 0
+  money: 0.0
+  conditions: []
+
+craft:
+  left-amount: 1
+  right-amount: 8
+  shift-hard-cap: 128
+  cooldown-ms: 250
+
+craft-time:
+  enabled: false
+  seconds: 0
+  cancel-on-move: false
+  cancel-on-logout: true
+
+extraction:
+  enchant: DESTROY
+  gemstone: DESTROY
+  level: DESTROY
+  success-rate: 1.0
+
+limits:
+  daily: -1
+  weekly: -1
+
+auto-craft:
+  enabled: true
+  priority: 10
+
+options:
+  enabled: true
+  hidden: false
+  rare-broadcast: false
+  source-hints:
+    refined_steel_ingot: "Craft in Weapons or queue via AutoCraft."
+    leather: "Obtained from cows or leatherworking drops."

@@ -87,7 +87,7 @@ object ItemAdapter {
             editMeta { meta ->
                 meta.persistentDataContainer.set(qualityKey, PersistentDataType.STRING, name)
                 val lore = meta.lore()?.toMutableList() ?: mutableListOf()
-                lore += Text.c("#ffd166✦ Quality: $name")
+                lore += Text.c("#ffd166* Quality: $name")
                 lore += quality.lore.map(Text::c)
                 meta.lore(lore)
             }

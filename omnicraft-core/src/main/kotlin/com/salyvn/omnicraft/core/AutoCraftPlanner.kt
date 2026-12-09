@@ -31,6 +31,9 @@ class AutoCraftPlanner(private val matcher: CraftMatcher = CraftMatcher()) {
         policy: AutoCraftPolicy = AutoCraftPolicy()
     ): AutoCraftPlanResult {
         if (targetCrafts !in 1..policy.maxCraftsPerNode) return AutoCraftPlanResult.Failure("target-limit")
+        val targetKey = runCatching { RecipeKey.of(target) }.getOrNull()
+            ?: return AutoCraftPlanResult.Failure("invalid-target-key")
+        validationFailure(target, targetKey)?.let { return AutoCraftPlanResult.Failure(it) }
         val enabled = recipes.filter { it.options.enabled && it.options.sourceHints["auto-craft.enabled"]?.equals("true", true) == true }
         val sources = enabled.groupBy { matcher.keyOf(it.output) }
         val stock = inventory.groupBy { it.key }.mapValuesTo(mutableMapOf()) { (_, entries) -> entries.sumOf { it.amount.coerceAtLeast(0) }.toLong() }
@@ -58,14 +61,15 @@ class AutoCraftPlanner(private val matcher: CraftMatcher = CraftMatcher()) {
             val missing = amount - available
             val source = sources[itemKey]
                 ?.sortedWith(compareByDescending<CraftRecipe> { it.options.sourceHints["auto-craft.priority"]?.toIntOrNull() ?: 0 }
-                    .thenBy { RecipeKey.of(it).toString() })
+                    .thenBy { canonicalKey(it) })
                 ?.firstOrNull()
                 ?: return "missing-source:$itemKey"
+            val sourceKey = runCatching { RecipeKey.of(source) }.getOrNull()
+                ?: return "invalid-source-key:${canonicalKey(source)}"
+            validationFailure(source, sourceKey)?.let { return it }
             if (depth >= policy.maxDepth) return "depth-limit"
-            val sourceKey = RecipeKey.of(source)
             if (!visiting.add(sourceKey)) return "cycle:$sourceKey"
-            val outputAmount = source.output.amount.coerceAtLeast(0)
-            if (outputAmount == 0) return "invalid-output:$sourceKey"
+            val outputAmount = source.output.amount
             val crafts = ceil(missing.toDouble() / outputAmount.toDouble()).toLong()
             if (crafts !in 1..policy.maxCraftsPerNode.toLong()) return "node-craft-limit"
             for (ingredient in source.consumedInputs()) {
@@ -79,7 +83,6 @@ class AutoCraftPlanner(private val matcher: CraftMatcher = CraftMatcher()) {
             return null
         }
 
-        val targetKey = RecipeKey.of(target)
         if (!visiting.add(targetKey)) return AutoCraftPlanResult.Failure("cycle:$targetKey")
         for (ingredient in target.consumedInputs()) {
             ensure(ingredient.item, ingredient.requiredAmount.toLong() * targetCrafts, 0)?.let { return AutoCraftPlanResult.Failure(it) }
@@ -92,4 +95,16 @@ class AutoCraftPlanner(private val matcher: CraftMatcher = CraftMatcher()) {
     /** Compatibility overload for callers that only need dependency validation. */
     fun plan(target: CraftRecipe, recipes: List<CraftRecipe>, policy: AutoCraftPolicy = AutoCraftPolicy()): AutoCraftPlanResult =
         plan(target, 1, recipes, emptyList(), policy)
+
+    private fun validationFailure(recipe: CraftRecipe, key: RecipeKey): String? {
+        if (recipe.output.amount <= 0) return "invalid-output:$key"
+        if (recipe.consumedInputs().isEmpty()) return "invalid-inputs:$key"
+        recipe.consumedInputs().firstOrNull { it.requiredAmount <= 0 }?.let {
+            return "invalid-ingredient:$key:${it.id}"
+        }
+        return null
+    }
+
+    private fun canonicalKey(recipe: CraftRecipe): String =
+        "${recipe.categoryId.trim().lowercase()}:${recipe.id.trim().lowercase()}"
 }
