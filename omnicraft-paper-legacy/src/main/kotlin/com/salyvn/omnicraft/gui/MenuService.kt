@@ -3,7 +3,6 @@ package com.salyvn.omnicraft.gui
 import com.salyvn.omnicraft.OmniCraftPlugin
 import com.salyvn.omnicraft.config.ConfigService
 import com.salyvn.omnicraft.core.AutoCraftPlanResult
-import com.salyvn.omnicraft.core.AutoCraftPlanner
 import com.salyvn.omnicraft.core.CraftBehavior
 import com.salyvn.omnicraft.core.CraftIngredient
 import com.salyvn.omnicraft.core.CraftItem
@@ -27,6 +26,7 @@ import org.bukkit.inventory.Inventory
 import org.bukkit.inventory.ItemStack
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 enum class RecipeFilterMode {
     ALL,
@@ -46,9 +46,9 @@ class MenuService(
     private val craftService: CraftService,
     private val hooks: HookService
 ) {
-    private val favorites = mutableMapOf<UUID, MutableSet<String>>()
-    private val filterModes = mutableMapOf<UUID, RecipeFilterMode>()
-    private val deleteMode = mutableSetOf<UUID>()
+    private val favorites = ConcurrentHashMap<UUID, MutableSet<String>>()
+    private val filterModes = ConcurrentHashMap<UUID, RecipeFilterMode>()
+    private val deleteMode: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
 
     fun cleanup(playerId: UUID) {
         favorites.remove(playerId)
@@ -333,7 +333,7 @@ class MenuService(
         if (!player.isOnline) return
         player.scheduler.run(plugin, { _ ->
             if (!player.isOnline) return@run
-            val holder = player.openInventory.topInventory.holder as? OmniHolder ?: return@run
+            val holder = InventoryViewCompat.topInventory(player).holder as? OmniHolder ?: return@run
             if (holder.type == GuiType.QUEUE) {
                 openQueue(player)
             }
@@ -417,8 +417,7 @@ class MenuService(
             player.sendMessage(Text.c("#ff6961Amount must be between 1 and $maxTarget."))
             return
         }
-        val recipes = config.categories.flatMap { it.recipes }
-        val plan = AutoCraftPlanner().plan(recipe, amount, recipes, ItemAdapter.inventoryEntries(player.inventory.storageContents))
+        val plan = config.planAutoCraft(recipe, amount, player.inventory.storageContents)
         when (plan) {
             is AutoCraftPlanResult.Failure -> {
                 player.sendMessage(Text.c(
@@ -816,8 +815,7 @@ class MenuService(
         if (!plugin.config.getBoolean("features.auto-craft", false)) {
             return named(Material.BOOK, title, listOf("#ff6961AutoCraft is disabled."))
         }
-        val recipes = config.categories.flatMap { it.recipes }
-        val plan = AutoCraftPlanner().plan(recipe, 1, recipes, ItemAdapter.inventoryEntries(player.inventory.storageContents))
+        val plan = config.planAutoCraft(recipe, 1, player.inventory.storageContents)
         val lore = mutableListOf<String>()
         when (plan) {
             is AutoCraftPlanResult.Success -> {

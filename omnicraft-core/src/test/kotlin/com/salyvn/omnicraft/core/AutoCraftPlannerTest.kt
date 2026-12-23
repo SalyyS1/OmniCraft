@@ -110,4 +110,108 @@ class AutoCraftPlannerTest {
             AutoCraftPlanner().plan(target, 1, listOf(target, invalidSource), emptyList())
         )
     }
+
+    @Test fun `exact items count for their own ingredient and as their material`() {
+        val paper = CraftItem(ItemMode.VANILLA, "PAPER", 1)
+        val scale = paper.copy(uid = "exact:abc")
+        fun needs(item: CraftItem) = CraftRecipe("target", "x", "Target", CraftItem(ItemMode.VANILLA, "STONE", 1), listOf(CraftIngredient("in", item, 1)), CraftRequirements(), CraftBehavior(), CraftTime(), ExtractionPolicy(), CraftLimits())
+        val source = needs(CraftItem(ItemMode.VANILLA, "COAL", 1)).copy(id = "source", output = scale, options = RecipeOptions(sourceHints = mapOf("auto-craft.enabled" to "true")))
+        val held = listOf(InventoryEntry(0, ItemKey(ItemMode.VANILLA, "PAPER", "exact:abc"), 1))
+        val coal = listOf(InventoryEntry(0, ItemKey(ItemMode.VANILLA, "COAL"), 1))
+
+        for (item in listOf(paper, scale)) {
+            assertIs<AutoCraftPlanResult.Success>(AutoCraftPlanner().plan(needs(item), 1, emptyList(), held))
+            val sourced = assertIs<AutoCraftPlanResult.Success>(AutoCraftPlanner().plan(needs(item), 1, listOf(source), coal))
+            assertEquals(RecipeKey.of(source), sourced.steps.first().recipeKey)
+        }
+        val plain = listOf(InventoryEntry(0, ItemKey(ItemMode.VANILLA, "PAPER"), 1))
+        assertIs<AutoCraftPlanResult.Failure>(AutoCraftPlanner().plan(needs(scale), 1, emptyList(), plain))
+    }
+
+    @Test fun `held MMOItems count whatever material the recipe was saved with`() {
+        val target = recipe("target", sword, steel("STONE"))
+
+        assertEquals(listOf("x:target"), steps(target, emptyList(), heldSteel("IRON_INGOT", 1)))
+    }
+
+    @Test fun `MMOItem source serves an ingredient saved with another material`() {
+        val target = recipe("target", sword, steel("STONE"))
+        val source = recipe("source", steel("IRON_INGOT"), coal)
+
+        assertEquals(listOf("x:source", "x:target"), steps(target, listOf(source), heldCoal))
+    }
+
+    @Test fun `held uid items count whatever material the recipe was saved with`() {
+        val target = recipe("target", sword, CraftItem(ItemMode.VANILLA, "STONE", 1, uid = "relic"))
+
+        assertEquals(listOf("x:target"), steps(target, emptyList(), InventoryEntry(0, ItemKey(ItemMode.VANILLA, "PAPER", "relic"), 1)))
+    }
+
+    @Test fun `held MMOItems are spent once across ingredients saved with different materials`() {
+        val target = recipe("target", sword, steel("STONE"), steel("IRON_INGOT"))
+
+        assertIs<AutoCraftPlanResult.Failure>(AutoCraftPlanner().plan(target, 1, emptyList(), listOf(heldSteel("IRON_INGOT", 1))))
+        assertEquals(listOf("x:target"), steps(target, emptyList(), heldSteel("IRON_INGOT", 2)))
+    }
+
+    @Test fun `source surplus covers a later ingredient it also matches`() {
+        val source = recipe("source", steel("GOLD_INGOT").copy(amount = 2), coal)
+        val target = recipe("target", sword, steel("STONE"), steel("IRON_INGOT"))
+        assertEquals(listOf("x:source", "x:target"), steps(target, listOf(source), heldCoal))
+
+        val paper = CraftItem(ItemMode.VANILLA, "PAPER", 1)
+        val scale = paper.copy(uid = "exact:abc")
+        val exactSource = recipe("source", scale.copy(amount = 2), coal)
+        assertEquals(listOf("x:source", "x:target"), steps(recipe("target", sword, paper, scale), listOf(exactSource), heldCoal))
+    }
+
+    @Test fun `surplus is booked under the item a source really produces`() {
+        val named = CraftItem(ItemMode.VANILLA, "PAPER", 2, name = "Scale")
+        val scale = CraftItem(ItemMode.VANILLA, "PAPER", 1, uid = "exact:abc")
+        val source = recipe("source", named, coal)
+        val target = recipe("target", sword, scale, scale)
+        val planner = AutoCraftPlanner(producedUid = { if (it.name == "Scale") "exact:abc" else it.uid })
+
+        val plan = assertIs<AutoCraftPlanResult.Success>(planner.plan(target, 1, listOf(source), listOf(heldCoal)))
+        assertEquals(listOf(AutoCraftStep(RecipeKey.of(source), 1), AutoCraftStep(RecipeKey.of(target), 1)), plan.steps)
+    }
+
+    @Test fun `a source keeps its priority when its item is an exact ingredient elsewhere`() {
+        val paper = CraftItem(ItemMode.VANILLA, "PAPER", 1)
+        val plain = recipe("a_plain", paper, coal)
+        val named = recipe("b_named", paper.copy(name = "Scale"), coal)
+            .copy(options = RecipeOptions(sourceHints = mapOf("auto-craft.enabled" to "true", "auto-craft.priority" to "10")))
+        val planner = AutoCraftPlanner(producedUid = { if (it.name == "Scale") "exact:abc" else it.uid })
+
+        val plan = assertIs<AutoCraftPlanResult.Success>(planner.plan(recipe("target", sword, paper), 1, listOf(plain, named), listOf(heldCoal)))
+        assertEquals("x:b_named", plan.orderedRecipes.first().toString())
+    }
+
+    @Test fun `a different MMOItem of the same material stays missing`() {
+        val target = recipe("target", sword, steel("STONE"))
+        val other = InventoryEntry(0, ItemKey(ItemMode.MMOITEMS, "STONE", mmoType = "MATERIAL", mmoId = "TIN_INGOT"), 64)
+
+        assertEquals(
+            AutoCraftPlanResult.Failure("missing-source:ItemKey(mode=MMOITEMS, material=STONE, uid=null, mmoType=MATERIAL, mmoId=STEEL_INGOT)"),
+            AutoCraftPlanner().plan(target, 1, emptyList(), listOf(other))
+        )
+    }
+
+    private val sword = CraftItem(ItemMode.VANILLA, "IRON_SWORD", 1)
+    private val coal = CraftItem(ItemMode.VANILLA, "COAL", 1)
+    private val heldCoal = InventoryEntry(0, ItemKey(ItemMode.VANILLA, "COAL"), 1)
+
+    private fun steel(material: String) = CraftItem(ItemMode.MMOITEMS, material, 1, mmoType = "MATERIAL", mmoId = "STEEL_INGOT")
+
+    private fun heldSteel(material: String, amount: Int) =
+        InventoryEntry(0, ItemKey(ItemMode.MMOITEMS, material, mmoType = "MATERIAL", mmoId = "STEEL_INGOT"), amount)
+
+    private fun recipe(id: String, output: CraftItem, vararg inputs: CraftItem) = CraftRecipe(
+        id, "x", id, output, inputs.mapIndexed { index, item -> CraftIngredient("in$index", item, 1) },
+        CraftRequirements(), CraftBehavior(), CraftTime(), ExtractionPolicy(), CraftLimits(),
+        RecipeOptions(sourceHints = mapOf("auto-craft.enabled" to "true"))
+    )
+
+    private fun steps(target: CraftRecipe, sources: List<CraftRecipe>, held: InventoryEntry): List<String> =
+        assertIs<AutoCraftPlanResult.Success>(AutoCraftPlanner().plan(target, 1, sources, listOf(held))).orderedRecipes.map { it.toString() }
 }

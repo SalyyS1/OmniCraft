@@ -20,6 +20,8 @@ OmniCraft là trạm chế tạo RPG/MMO cho Paper. Plugin kiểm tra nguyên li
 ## Quản trị viên
 
 - `/oc browse`: tạo/sửa recipe trong GUI.
+  - Item đặt từ con trỏ được lưu nguyên vẹn, gồm enchant, model data và màu chữ. Khi làm nguyên liệu, recipe chỉ nhận đúng item đó; độ bền đã mất không tính.
+  - Muốn nhận mọi item cùng material, hãy chọn trong trình duyệt item vanilla, hoặc xoá `uid` và `data` của item trong file recipe. `name` và `lore` không làm thay đổi item khi còn `data`.
 - `/oc validate`: phát hiện recipe lỗi trước khi public.
 - `/oc debug recipe <id>`: xem khả năng craft mà không tiêu nguyên liệu.
 - `/oc autocraft-plan <recipe> [amount]`: xem trước các bước AutoCraft đệ quy mà không tiêu nguyên liệu.

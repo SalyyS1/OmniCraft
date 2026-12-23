@@ -28,7 +28,7 @@ class CraftAllocationPlanner(private val matcher: CraftMatcher = CraftMatcher())
             val candidates = inventory
                 .asSequence()
                 .filter { matcher.matches(ingredient.item, it) }
-                .sortedWith(riskOrder)
+                .sortedWith(spendOrder)
                 .toList()
 
             for (entry in candidates) {
@@ -48,7 +48,9 @@ class CraftAllocationPlanner(private val matcher: CraftMatcher = CraftMatcher())
     }
 
     private companion object {
-        val riskOrder = compareBy<InventoryEntry> { it.risk.enchantCount + it.risk.gemstoneCount + it.risk.upgradeLevel }
+        /** Exact items go last: another ingredient may accept nothing else. Then the lowest risk first. */
+        val spendOrder = compareBy<InventoryEntry> { it.key.isExact }
+            .thenBy { it.risk.enchantCount + it.risk.gemstoneCount + it.risk.upgradeLevel }
             .thenBy { it.risk.enchantCount }
             .thenBy { it.risk.gemstoneCount }
             .thenBy { it.risk.upgradeLevel }

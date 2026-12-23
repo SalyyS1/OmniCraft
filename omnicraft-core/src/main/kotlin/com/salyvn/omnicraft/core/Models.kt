@@ -64,8 +64,18 @@ data class CraftItem(
     val lore: List<String> = emptyList(),
     val mmoType: String? = null,
     val mmoId: String? = null,
-    val advancedEnchantments: List<AdvancedEnchant> = emptyList()
-)
+    val advancedEnchantments: List<AdvancedEnchant> = emptyList(),
+    /** Serialized platform item. When set, the item is rebuilt from it instead of from material, name and lore. */
+    val data: String? = null
+) {
+    /** The uid was generated for one custom item, as opposed to a uid written by an admin. */
+    val isExact: Boolean
+        get() = uid?.startsWith(EXACT_UID_PREFIX) == true
+
+    companion object {
+        const val EXACT_UID_PREFIX = "exact:"
+    }
+}
 
 data class AdvancedEnchant(
     val id: String,
@@ -201,7 +211,10 @@ data class ItemKey(
     val uid: String? = null,
     val mmoType: String? = null,
     val mmoId: String? = null
-)
+) {
+    val isExact: Boolean
+        get() = uid?.startsWith(CraftItem.EXACT_UID_PREFIX) == true
+}
 
 data class ItemRisk(
     val enchantCount: Int = 0,

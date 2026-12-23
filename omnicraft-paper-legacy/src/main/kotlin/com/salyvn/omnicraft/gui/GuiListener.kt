@@ -23,7 +23,7 @@ class GuiListener(
 ) : Listener {
     @EventHandler
     fun onClick(event: InventoryClickEvent) {
-        val holder = event.view.topInventory.holder as? OmniHolder ?: return
+        val holder = event.inventory.holder as? OmniHolder ?: return
         event.isCancelled = true
         if (event.click in setOf(ClickType.NUMBER_KEY, ClickType.SWAP_OFFHAND, ClickType.DROP, ClickType.CONTROL_DROP, ClickType.DOUBLE_CLICK, ClickType.CREATIVE)) return
         val player = event.whoClicked as? Player ?: return
@@ -32,7 +32,7 @@ class GuiListener(
             player.sendMessage(Text.c(accessDeniedMessage(holder)))
             return
         }
-        if (event.clickedInventory != event.view.topInventory) {
+        if (event.clickedInventory != event.inventory) {
             if (holder.type in setOf(GuiType.EDITOR, GuiType.ADMIN_CATEGORY) && event.click in setOf(ClickType.LEFT, ClickType.RIGHT)) {
                 event.isCancelled = false
             }
@@ -277,7 +277,7 @@ class GuiListener(
 
     @EventHandler
     fun onDrag(event: InventoryDragEvent) {
-        val holder = event.view.topInventory.holder as? OmniHolder ?: return
+        val holder = event.inventory.holder as? OmniHolder ?: return
         event.isCancelled = true
         val player = event.whoClicked as? Player ?: return
         if (!hasGuiPermission(player, holder)) {
@@ -285,7 +285,7 @@ class GuiListener(
             player.sendMessage(Text.c(accessDeniedMessage(holder)))
             return
         }
-        val topSlots = event.rawSlots.filter { it < event.view.topInventory.size }
+        val topSlots = event.rawSlots.filter { it < event.inventory.size }
         val slot = topSlots.firstOrNull() ?: return
         val stack = event.oldCursor
         if (stack.type == Material.AIR) return
@@ -307,7 +307,7 @@ class GuiListener(
 
     @EventHandler
     fun onDrop(event: PlayerDropItemEvent) {
-        if (event.player.openInventory.topInventory.holder is OmniHolder) {
+        if (InventoryViewCompat.topInventory(event.player).holder is OmniHolder) {
             event.isCancelled = true
         }
     }
