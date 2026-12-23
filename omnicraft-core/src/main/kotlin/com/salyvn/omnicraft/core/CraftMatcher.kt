@@ -11,16 +11,18 @@ class CraftMatcher {
         )
     }
 
-    fun matches(required: CraftItem, actual: InventoryEntry): Boolean {
+    fun matches(required: CraftItem, actual: InventoryEntry): Boolean = matches(required, actual.key)
+
+    fun matches(required: CraftItem, actual: ItemKey): Boolean {
         val expected = keyOf(required)
-        if (expected.uid != null || actual.key.uid != null) {
-            return expected.uid != null && expected.uid == actual.key.uid
-        }
+        if (expected.uid != null) return expected.uid == actual.uid
+        // Saving an exact item in one recipe must not take it away from recipes that accept the whole material.
+        if (actual.uid != null && !actual.isExact) return false
         if (expected.mode == ItemMode.MMOITEMS) {
-            return actual.key.mode == ItemMode.MMOITEMS &&
-                expected.mmoType == actual.key.mmoType &&
-                expected.mmoId == actual.key.mmoId
+            return actual.mode == ItemMode.MMOITEMS &&
+                expected.mmoType == actual.mmoType &&
+                expected.mmoId == actual.mmoId
         }
-        return actual.key.mode == ItemMode.VANILLA && expected.material == actual.key.material
+        return actual.mode == ItemMode.VANILLA && expected.material == actual.material
     }
 }

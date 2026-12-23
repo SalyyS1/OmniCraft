@@ -77,6 +77,28 @@ class CraftCalculatorTest {
     }
 
     @Test
+    fun `exact ingredient needs the same item while a material ingredient spends plain items first`() {
+        val paper = CraftItem(ItemMode.VANILLA, "PAPER", 1)
+        val mixed = recipe.copy(
+            ingredients = listOf(CraftIngredient("any", paper, 2), CraftIngredient("scale", paper.copy(uid = "exact:abc"), 1)),
+            requirements = CraftRequirements()
+        )
+        val scales = InventoryEntry(0, ItemKey(ItemMode.VANILLA, "PAPER", "exact:abc"), 2)
+        val plain = InventoryEntry(1, ItemKey(ItemMode.VANILLA, "PAPER"), 1)
+
+        assertTrue(calculator.selectionPlan(mixed, listOf(plain.copy(amount = 64)), 1).isEmpty())
+        val plan = calculator.selectionPlan(mixed, listOf(scales, plain), 1)
+        assertEquals(listOf(1 to 1, 0 to 1), plan["any"]?.map { it.slot to it.amount })
+        assertEquals(listOf(0 to 1), plan["scale"]?.map { it.slot to it.amount })
+    }
+
+    @Test
+    fun `an item with an admin uid still does not count as its material`() {
+        val tagged = InventoryEntry(0, ItemKey(ItemMode.VANILLA, "PAPER", "dragon_scale"), 1)
+        assertFalse(CraftMatcher().matches(CraftItem(ItemMode.VANILLA, "PAPER", 1), tagged))
+    }
+
+    @Test
     fun `allocation never spends the same slot twice`() {
         val plank = CraftItem(ItemMode.VANILLA, "OAK_PLANKS", 1)
         val overlappingRecipe = recipe.copy(

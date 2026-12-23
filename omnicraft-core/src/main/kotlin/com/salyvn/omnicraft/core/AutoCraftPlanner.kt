@@ -52,17 +52,18 @@ class AutoCraftPlanner(private val matcher: CraftMatcher = CraftMatcher()) {
         fun ensure(required: CraftItem, amount: Long, depth: Int): String? {
             if (amount <= 0) return null
             val itemKey = matcher.keyOf(required)
-            val available = stock[itemKey] ?: 0L
-            if (available >= amount) {
-                stock[itemKey] = available - amount
-                return null
+            var missing = amount
+            // Same order as a real craft: an exact item only stands in for its material when nothing else is left.
+            for (key in listOf(itemKey) + stock.keys.filter { it != itemKey && it.isExact && matcher.matches(required, it) }) {
+                val used = minOf(stock[key] ?: 0L, missing)
+                stock[key] = (stock[key] ?: 0L) - used
+                missing -= used
             }
-            stock[itemKey] = 0L
-            val missing = amount - available
-            val source = sources[itemKey]
-                ?.sortedWith(compareByDescending<CraftRecipe> { it.options.sourceHints["auto-craft.priority"]?.toIntOrNull() ?: 0 }
+            if (missing == 0L) return null
+            val source = (sources[itemKey] ?: sources.filterKeys { it.isExact && matcher.matches(required, it) }.values.flatten())
+                .sortedWith(compareByDescending<CraftRecipe> { it.options.sourceHints["auto-craft.priority"]?.toIntOrNull() ?: 0 }
                     .thenBy { canonicalKey(it) })
-                ?.firstOrNull()
+                .firstOrNull()
                 ?: return "missing-source:$itemKey"
             val sourceKey = runCatching { RecipeKey.of(source) }.getOrNull()
                 ?: return "invalid-source-key:${canonicalKey(source)}"

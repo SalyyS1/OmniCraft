@@ -76,6 +76,7 @@ class RecipeWriter {
         yaml.set("$path.lore", item.lore)
         yaml.set("$path.type", item.mmoType)
         yaml.set("$path.id", item.mmoId)
+        yaml.set("$path.data", item.data)
         for (enchant in item.advancedEnchantments) {
             yaml.set("$path.enchantments.advanced.${enchant.id}.level", enchant.level)
             yaml.set("$path.enchantments.advanced.${enchant.id}.success-rate", enchant.successRate)

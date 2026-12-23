@@ -20,6 +20,8 @@ OmniCraft is an RPG/MMO crafting station for Paper. The plugin validates materia
 ## Administrators
 
 - `/oc browse`: create and edit recipes in the GUI.
+  - An item placed from the cursor is saved exactly, with its enchantments, model data and colours. As an ingredient it accepts only that item; durability loss is ignored.
+  - To accept any item of a material, pick it from the vanilla item browser instead, or remove `uid` and `data` from the item in the recipe file. `name` and `lore` do not change the item while `data` is present.
 - `/oc validate`: find invalid recipes before publishing them.
 - `/oc debug recipe <id>`: inspect craftability without consuming materials.
 - `/oc autocraft-plan <recipe> [amount]`: preview the recursive AutoCraft steps without consuming materials.

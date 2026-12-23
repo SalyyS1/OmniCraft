@@ -110,4 +110,21 @@ class AutoCraftPlannerTest {
             AutoCraftPlanner().plan(target, 1, listOf(target, invalidSource), emptyList())
         )
     }
+
+    @Test fun `exact items count for their own ingredient and as their material`() {
+        val paper = CraftItem(ItemMode.VANILLA, "PAPER", 1)
+        val scale = paper.copy(uid = "exact:abc")
+        fun needs(item: CraftItem) = CraftRecipe("target", "x", "Target", CraftItem(ItemMode.VANILLA, "STONE", 1), listOf(CraftIngredient("in", item, 1)), CraftRequirements(), CraftBehavior(), CraftTime(), ExtractionPolicy(), CraftLimits())
+        val source = needs(CraftItem(ItemMode.VANILLA, "COAL", 1)).copy(id = "source", output = scale, options = RecipeOptions(sourceHints = mapOf("auto-craft.enabled" to "true")))
+        val held = listOf(InventoryEntry(0, ItemKey(ItemMode.VANILLA, "PAPER", "exact:abc"), 1))
+        val coal = listOf(InventoryEntry(0, ItemKey(ItemMode.VANILLA, "COAL"), 1))
+
+        for (item in listOf(paper, scale)) {
+            assertIs<AutoCraftPlanResult.Success>(AutoCraftPlanner().plan(needs(item), 1, emptyList(), held))
+            val sourced = assertIs<AutoCraftPlanResult.Success>(AutoCraftPlanner().plan(needs(item), 1, listOf(source), coal))
+            assertEquals(RecipeKey.of(source), sourced.steps.first().recipeKey)
+        }
+        val plain = listOf(InventoryEntry(0, ItemKey(ItemMode.VANILLA, "PAPER"), 1))
+        assertIs<AutoCraftPlanResult.Failure>(AutoCraftPlanner().plan(needs(scale), 1, emptyList(), plain))
+    }
 }

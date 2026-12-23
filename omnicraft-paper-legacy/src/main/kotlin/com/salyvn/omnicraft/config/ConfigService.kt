@@ -20,6 +20,8 @@ import com.salyvn.omnicraft.core.ItemMode
 import com.salyvn.omnicraft.core.AdvancedEnchant
 import com.salyvn.omnicraft.core.AuraSkillsPolicy
 import com.salyvn.omnicraft.core.RecipeOptions
+import com.salyvn.omnicraft.item.ExactItemTemplates
+import com.salyvn.omnicraft.item.ItemAdapter
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.configuration.file.YamlConfiguration
@@ -36,7 +38,10 @@ class ConfigService(private val plugin: OmniCraftPlugin) {
         val messageFile = File(plugin.dataFolder, "messages.yml")
         val typoFile = File(plugin.dataFolder, "messange.yml")
         messages = YamlConfiguration.loadConfiguration(if (messageFile.exists()) messageFile else typoFile)
-        categories = loadCategories()
+        val templates = ExactItemTemplates()
+        val loaded = loadCategories(templates)
+        ItemAdapter.templates = templates
+        categories = loaded
     }
 
     fun message(path: String, fallback: String): String {
@@ -136,6 +141,9 @@ class ConfigService(private val plugin: OmniCraftPlugin) {
                 recipe.station.material?.let { material ->
                     if (Material.matchMaterial(material) == null) issues += "Recipe '${category.id}:${recipe.id}' station material '$material' is invalid"
                 }
+                (listOfNotNull(recipe.output, recipe.outcome.byproduct) + recipe.consumedInputs().map { it.item })
+                    .filter(::hasUnreadableData)
+                    .forEach { issues += "Recipe '${category.id}:${recipe.id}' has unreadable saved item data for '${it.name ?: it.material}'" }
                 recipe.catalyst?.let { catalyst ->
                     if (catalyst.item.mode == ItemMode.VANILLA && Material.matchMaterial(catalyst.item.material) == null) {
                         issues += "Recipe '${category.id}:${recipe.id}' catalyst material '${catalyst.item.material}' is invalid"
@@ -158,7 +166,7 @@ class ConfigService(private val plugin: OmniCraftPlugin) {
         return issues
     }
 
-    private fun loadCategories(): List<CraftCategory> {
+    private fun loadCategories(templates: ExactItemTemplates): List<CraftCategory> {
         val configCategories = plugin.config.getMapList("main-menu.categories")
         return configCategories.mapNotNull { raw ->
             val id = raw["id"]?.toString() ?: return@mapNotNull null
@@ -172,26 +180,26 @@ class ConfigService(private val plugin: OmniCraftPlugin) {
                 icon = raw["icon"]?.toString() ?: Material.CRAFTING_TABLE.name,
                 slot = raw["slot"]?.toString()?.toIntOrNull() ?: 10,
                 permission = raw["permission"]?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: "omnicraft.use",
-                recipes = loadRecipes(id)
+                recipes = loadRecipes(id, templates)
             )
         }
     }
 
-    private fun loadRecipes(categoryId: String): List<CraftRecipe> {
+    private fun loadRecipes(categoryId: String, templates: ExactItemTemplates): List<CraftRecipe> {
         val folder = safeCategoryDirectory(categoryId) ?: return emptyList()
         if (!folder.exists()) return emptyList()
         return folder.listFiles { file -> file.isFile && file.extension.equals("yml", true) }
             ?.filter { it.canonicalFile.toPath().startsWith(folder.toPath()) }
-            ?.mapNotNull { loadRecipe(categoryId, it) }
+            ?.mapNotNull { loadRecipe(categoryId, it, templates) }
             ?: emptyList()
     }
 
-    private fun loadRecipe(categoryId: String, file: File): CraftRecipe? {
+    private fun loadRecipe(categoryId: String, file: File, templates: ExactItemTemplates): CraftRecipe? {
         val yaml = YamlConfiguration.loadConfiguration(file)
         val id = yaml.getString("id") ?: file.nameWithoutExtension
-        val output = loadItem(yaml, "output") ?: return null
+        val output = loadItem(yaml, "output", templates) ?: return null
         val ingredients = yaml.getConfigurationSection("ingredients")?.getKeys(false)?.mapNotNull { key ->
-            val item = loadItem(yaml, "ingredients.$key.item") ?: return@mapNotNull null
+            val item = loadItem(yaml, "ingredients.$key.item", templates) ?: return@mapNotNull null
             CraftIngredient(key, item, yaml.getInt("ingredients.$key.amount", item.amount).coerceAtLeast(1))
         } ?: emptyList()
 
@@ -259,7 +267,7 @@ class ConfigService(private val plugin: OmniCraftPlugin) {
                 minimumLevel = yaml.getInt("auraskills.minimum-level", 0).coerceAtLeast(0),
                 experience = yaml.getDouble("auraskills.experience", 0.0).takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0
             ),
-            catalyst = loadItem(yaml, "catalyst.item")?.let { CraftCatalyst(it, yaml.getInt("catalyst.amount", 1).coerceAtLeast(1)) },
+            catalyst = loadItem(yaml, "catalyst.item", templates)?.let { CraftCatalyst(it, yaml.getInt("catalyst.amount", 1).coerceAtLeast(1)) },
             station = CraftStationPolicy(
                 material = yaml.getString("station.material")?.trim()?.takeIf { it.isNotEmpty() },
                 radius = yaml.getInt("station.radius", 0).coerceIn(0, 6)
@@ -267,7 +275,7 @@ class ConfigService(private val plugin: OmniCraftPlugin) {
             outcome = CraftOutcomePolicy(
                 criticalChance = yaml.getDouble("outcome.critical.chance", 0.0).takeIf { it.isFinite() }?.coerceIn(0.0, 100.0) ?: 0.0,
                 criticalBonusCrafts = yaml.getInt("outcome.critical.bonus-crafts", 0).coerceIn(0, 64),
-                byproduct = loadItem(yaml, "outcome.byproduct.item"),
+                byproduct = loadItem(yaml, "outcome.byproduct.item", templates),
                 byproductChance = yaml.getDouble("outcome.byproduct.chance", 0.0).takeIf { it.isFinite() }?.coerceIn(0.0, 100.0) ?: 0.0,
                 quality = CraftQualityPolicy(
                     name = yaml.getString("outcome.quality.name")?.trim()?.takeIf { it.isNotEmpty() },
@@ -278,10 +286,10 @@ class ConfigService(private val plugin: OmniCraftPlugin) {
         )
     }
 
-    private fun loadItem(yaml: YamlConfiguration, path: String): CraftItem? {
+    private fun loadItem(yaml: YamlConfiguration, path: String, templates: ExactItemTemplates): CraftItem? {
         val material = yaml.getString("$path.material") ?: yaml.getString("$path.MATERIAL") ?: return null
         val mode = runCatching { ItemMode.valueOf(yaml.getString("$path.mode", "VANILLA")!!.uppercase()) }.getOrDefault(ItemMode.VANILLA)
-        return CraftItem(
+        val item = CraftItem(
             mode = mode,
             material = material,
             amount = yaml.getInt("$path.amount", 1).coerceAtLeast(1),
@@ -291,8 +299,18 @@ class ConfigService(private val plugin: OmniCraftPlugin) {
             mmoType = yaml.getString("$path.type"),
             mmoId = yaml.getString("$path.id"),
             advancedEnchantments = loadAdvancedEnchantments(yaml, "$path.enchantments.advanced") +
-                loadAdvancedEnchantments(yaml, "$path.advanced-enchantments")
+                loadAdvancedEnchantments(yaml, "$path.advanced-enchantments"),
+            data = yaml.getString("$path.data")?.takeIf { mode == ItemMode.VANILLA }
         )
+        val uid = item.uid
+        val template = item.data?.takeIf { item.isExact }?.let(ExactItemTemplates::decode)
+        return if (uid == null || template == null) item else item.copy(uid = templates.register(uid, template))
+    }
+
+    /** Such an item cannot be given, and as an ingredient it matches nothing. */
+    private fun hasUnreadableData(item: CraftItem): Boolean {
+        val data = item.data ?: return item.isExact
+        return ExactItemTemplates.decode(data) == null
     }
 
     private fun loadAdvancedEnchantments(yaml: YamlConfiguration, path: String): List<AdvancedEnchant> {

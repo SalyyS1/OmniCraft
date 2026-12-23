@@ -689,11 +689,12 @@ class CraftService(
     }
 
     private fun applyKeptAdvancedEnchants(stack: ItemStack, enchants: List<ExtractedAdvancedEnchant>): ItemStack {
+        val identity = ItemAdapter.key(stack)
         var result = stack
         for (enchant in enchants) {
             result = hooks.applyAdvancedEnchant(result, enchant.id, enchant.level)
         }
-        return result
+        return ItemAdapter.keepIdentity(identity, result)
     }
 
     private data class ExtractedAdvancedEnchant(val id: String, val level: Int)

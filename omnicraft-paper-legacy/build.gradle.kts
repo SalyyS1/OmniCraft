@@ -17,6 +17,7 @@ dependencies {
     testImplementation(kotlin("test"))
     testImplementation("io.papermc.paper:paper-api:1.20.4-R0.1-SNAPSHOT")
     testImplementation("org.mockito:mockito-core:5.14.2")
+    testImplementation("com.github.seeseemelk:MockBukkit-v1.20:3.93.2")
 }
 
 tasks {
