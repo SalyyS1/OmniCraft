@@ -106,12 +106,14 @@ class ConfigService(private val plugin: OmniCraftPlugin) {
         return plugin.config.getBoolean(path)
     }
 
+    @Synchronized
     fun loadFavorites(playerId: String): MutableSet<String> {
         val file = File(plugin.dataFolder, "favorites.yml")
         if (!file.exists()) return mutableSetOf()
         return YamlConfiguration.loadConfiguration(file).getStringList(playerId).toMutableSet()
     }
 
+    @Synchronized
     fun saveFavorites(playerId: String, keys: Set<String>) {
         val file = File(plugin.dataFolder, "favorites.yml")
         val yaml = if (file.exists()) YamlConfiguration.loadConfiguration(file) else YamlConfiguration()

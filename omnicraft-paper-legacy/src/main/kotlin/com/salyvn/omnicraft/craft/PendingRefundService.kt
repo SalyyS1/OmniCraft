@@ -7,15 +7,18 @@ import org.bukkit.entity.Player
 import org.bukkit.plugin.java.JavaPlugin
 import java.io.File
 
+/** Durable refund queue. Synchronized so region threads cannot pay the same refund twice or overwrite each other. */
 class PendingRefundService(private val plugin: JavaPlugin, private val hooks: HookService) {
     private val file = File(plugin.dataFolder, "data/pending-refunds.yml")
     private var yaml = YamlConfiguration()
 
+    @Synchronized
     fun load() {
         file.parentFile.mkdirs()
         yaml = YamlConfiguration.loadConfiguration(file)
     }
 
+    @Synchronized
     fun refundOrQueue(player: Player, amount: Double): Boolean {
         if (hooks.deposit(player, amount)) return true
         val path = "players.${player.uniqueId}"
@@ -28,6 +31,7 @@ class PendingRefundService(private val plugin: JavaPlugin, private val hooks: Ho
         return false
     }
 
+    @Synchronized
     fun retry(player: Player) {
         val path = "players.${player.uniqueId}"
         val amount = yaml.getDouble(path, 0.0)

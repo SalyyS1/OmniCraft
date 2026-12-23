@@ -8,16 +8,18 @@ import org.bukkit.plugin.java.JavaPlugin
 import java.io.File
 import java.util.UUID
 
-/** Durable XP delivery queue. A crash after external delivery fails closed for manual reconciliation. */
+/** Durable XP delivery queue shared by all region threads. A crash after external delivery fails closed for manual reconciliation. */
 class PendingAuraXpService(private val plugin: JavaPlugin, private val hooks: HookService) {
     private val file = File(plugin.dataFolder, "data/pending-aura-xp.yml")
     private var yaml = YamlConfiguration()
 
+    @Synchronized
     fun load() {
         file.parentFile.mkdirs()
         yaml = YamlConfiguration.loadConfiguration(file)
     }
 
+    @Synchronized
     fun queue(player: Player, recipeKey: String, skill: String, amount: Double) {
         if (amount <= 0.0 || !amount.isFinite()) return
         val id = UUID.randomUUID().toString()
@@ -33,6 +35,7 @@ class PendingAuraXpService(private val plugin: JavaPlugin, private val hooks: Ho
         retry(player)
     }
 
+    @Synchronized
     fun retry(player: Player) {
         yaml.getConfigurationSection("entries")?.getKeys(false)?.toList()?.forEach { id ->
             val base = "entries.$id"

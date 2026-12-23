@@ -8,7 +8,7 @@ import org.bukkit.plugin.java.JavaPlugin
 import java.io.File
 import java.util.UUID
 
-/** Bounded, atomically-written queue persistence. IN_FLIGHT work is never replayed. */
+/** Bounded, atomically-written queue persistence shared by all region threads. IN_FLIGHT work is never replayed. */
 class AutoCraftQueueRepository(private val plugin: JavaPlugin) : AutoCloseable {
     data class PersistedQueue(val playerId: UUID, val target: RecipeKey, val steps: List<AutoCraftStep>)
 
@@ -20,6 +20,7 @@ class AutoCraftQueueRepository(private val plugin: JavaPlugin) : AutoCloseable {
         yaml = YamlConfiguration.loadConfiguration(file)
     }
 
+    @Synchronized
     fun createPaused(playerId: UUID, target: RecipeKey, steps: List<AutoCraftStep>): Boolean {
         val base = base(playerId)
         yaml.set(base, null)
@@ -30,6 +31,7 @@ class AutoCraftQueueRepository(private val plugin: JavaPlugin) : AutoCloseable {
         return save()
     }
 
+    @Synchronized
     fun loadPaused(playerId: UUID): PersistedQueue? {
         val base = base(playerId)
         if (yaml.getString("$base.state") != "PAUSED") return null
@@ -46,8 +48,10 @@ class AutoCraftQueueRepository(private val plugin: JavaPlugin) : AutoCloseable {
         return PersistedQueue(playerId, RecipeKey.of(category, recipe), steps)
     }
 
+    @Synchronized
     fun markInFlight(playerId: UUID): Boolean = transition(playerId, "PAUSED", "IN_FLIGHT")
 
+    @Synchronized
     fun completeAttempt(playerId: UUID, steps: List<AutoCraftStep>): Boolean {
         val base = base(playerId)
         if (yaml.getString("$base.state") != "IN_FLIGHT") return false
@@ -61,6 +65,7 @@ class AutoCraftQueueRepository(private val plugin: JavaPlugin) : AutoCloseable {
         return save()
     }
 
+    @Synchronized
     fun abandon(playerId: UUID, reason: String): Boolean {
         val base = base(playerId)
         if (!yaml.contains(base)) return true
@@ -69,6 +74,7 @@ class AutoCraftQueueRepository(private val plugin: JavaPlugin) : AutoCloseable {
         return save()
     }
 
+    @Synchronized
     fun cancelPaused(playerId: UUID): Boolean {
         val base = base(playerId)
         if (yaml.getString("$base.state") != "PAUSED") return true
@@ -76,6 +82,7 @@ class AutoCraftQueueRepository(private val plugin: JavaPlugin) : AutoCloseable {
         return save()
     }
 
+    @Synchronized
     fun recoverInterruptedRuns(): Int {
         var recovered = 0
         yaml.getConfigurationSection("queues")?.getKeys(false)?.forEach { id ->

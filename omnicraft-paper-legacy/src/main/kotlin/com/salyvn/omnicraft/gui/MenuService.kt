@@ -27,6 +27,7 @@ import org.bukkit.inventory.Inventory
 import org.bukkit.inventory.ItemStack
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 enum class RecipeFilterMode {
     ALL,
@@ -46,9 +47,9 @@ class MenuService(
     private val craftService: CraftService,
     private val hooks: HookService
 ) {
-    private val favorites = mutableMapOf<UUID, MutableSet<String>>()
-    private val filterModes = mutableMapOf<UUID, RecipeFilterMode>()
-    private val deleteMode = mutableSetOf<UUID>()
+    private val favorites = ConcurrentHashMap<UUID, MutableSet<String>>()
+    private val filterModes = ConcurrentHashMap<UUID, RecipeFilterMode>()
+    private val deleteMode: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
 
     fun cleanup(playerId: UUID) {
         favorites.remove(playerId)
