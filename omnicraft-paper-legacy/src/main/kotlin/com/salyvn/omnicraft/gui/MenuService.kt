@@ -333,7 +333,7 @@ class MenuService(
         if (!player.isOnline) return
         player.scheduler.run(plugin, { _ ->
             if (!player.isOnline) return@run
-            val holder = player.openInventory.topInventory.holder as? OmniHolder ?: return@run
+            val holder = InventoryViewCompat.topInventory(player).holder as? OmniHolder ?: return@run
             if (holder.type == GuiType.QUEUE) {
                 openQueue(player)
             }

@@ -2,6 +2,12 @@
 
 All notable changes to OmniCraft are documented here.
 
+## [Unreleased]
+
+### Fixed
+
+- Menu protection now works on Paper 1.20.4 and 1.20.6. Clicks, drags and drops failed with an `IncompatibleClassChangeError` before they were cancelled, so players could take the preview items out of the menus.
+
 ## [1.0.0] - 2026-12-08
 
 ### Added
