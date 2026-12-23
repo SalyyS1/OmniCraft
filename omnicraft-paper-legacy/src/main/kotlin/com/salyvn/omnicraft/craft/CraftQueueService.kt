@@ -3,12 +3,10 @@ package com.salyvn.omnicraft.craft
 import com.salyvn.omnicraft.OmniCraftPlugin
 import com.salyvn.omnicraft.config.ConfigService
 import com.salyvn.omnicraft.core.AutoCraftPlanResult
-import com.salyvn.omnicraft.core.AutoCraftPlanner
 import com.salyvn.omnicraft.core.AutoCraftStep
 import com.salyvn.omnicraft.core.CraftRecipe
 import com.salyvn.omnicraft.core.CraftJobStopReason
 import com.salyvn.omnicraft.core.ItemMode
-import com.salyvn.omnicraft.item.ItemAdapter
 import com.salyvn.omnicraft.util.Text
 import org.bukkit.entity.Player
 import java.util.UUID
@@ -46,7 +44,7 @@ class CraftQueueService(
         if (crafts !in 1..plugin.config.getInt("auto-craft.max-target-crafts", 64).coerceAtLeast(1)) return "target-limit"
         if (runs.containsKey(player.uniqueId) || craft.isBusy(player.uniqueId)) return "busy"
         if (runs.size >= plugin.config.getInt("auto-craft.max-active-runs", 64).coerceAtLeast(1)) return "queue-full"
-        val plan = AutoCraftPlanner().plan(target, crafts, config.categories.flatMap { it.recipes }, ItemAdapter.inventoryEntries(player.inventory.storageContents))
+        val plan = config.planAutoCraft(target, crafts, player.inventory.storageContents)
         val steps = (plan as? AutoCraftPlanResult.Success)?.steps ?: return (plan as AutoCraftPlanResult.Failure).reason
         val targetKey = com.salyvn.omnicraft.core.RecipeKey.of(target)
         if (!repository.createPaused(player.uniqueId, targetKey, steps)) return "persistence-unavailable"

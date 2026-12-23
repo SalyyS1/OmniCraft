@@ -33,6 +33,19 @@ object ItemAdapter {
         return ItemKey(ItemMode.VANILLA, stack.type.name, uid)
     }
 
+    /**
+     * The uid [key] reports for the item this output gives. Outputs without saved item data have no uid of
+     * their own, but the item can still equal one that another recipe uses as an exact ingredient.
+     */
+    fun producedUid(output: CraftItem): String? {
+        if (output.uid != null || output.mode != ItemMode.VANILLA) return output.uid
+        val known = templates
+        val material = Material.matchMaterial(output.material) ?: return null
+        // Plans are made for every opened recipe menu, so only build items that can equal a known one.
+        if (!known.covers(material)) return null
+        return tryFromCraftItem(output, 1)?.let(known::uidOf)
+    }
+
     fun inventoryEntries(contents: Array<ItemStack?>): List<InventoryEntry> {
         return contents.mapIndexedNotNull { slot, item ->
             if (item == null || item.type.isAir || item.amount <= 0) null

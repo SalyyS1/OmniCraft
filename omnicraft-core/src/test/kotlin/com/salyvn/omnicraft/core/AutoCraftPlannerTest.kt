@@ -165,6 +165,28 @@ class AutoCraftPlannerTest {
         assertEquals(listOf("x:source", "x:target"), steps(recipe("target", sword, paper, scale), listOf(exactSource), heldCoal))
     }
 
+    @Test fun `surplus is booked under the item a source really produces`() {
+        val named = CraftItem(ItemMode.VANILLA, "PAPER", 2, name = "Scale")
+        val scale = CraftItem(ItemMode.VANILLA, "PAPER", 1, uid = "exact:abc")
+        val source = recipe("source", named, coal)
+        val target = recipe("target", sword, scale, scale)
+        val planner = AutoCraftPlanner(producedUid = { if (it.name == "Scale") "exact:abc" else it.uid })
+
+        val plan = assertIs<AutoCraftPlanResult.Success>(planner.plan(target, 1, listOf(source), listOf(heldCoal)))
+        assertEquals(listOf(AutoCraftStep(RecipeKey.of(source), 1), AutoCraftStep(RecipeKey.of(target), 1)), plan.steps)
+    }
+
+    @Test fun `a source keeps its priority when its item is an exact ingredient elsewhere`() {
+        val paper = CraftItem(ItemMode.VANILLA, "PAPER", 1)
+        val plain = recipe("a_plain", paper, coal)
+        val named = recipe("b_named", paper.copy(name = "Scale"), coal)
+            .copy(options = RecipeOptions(sourceHints = mapOf("auto-craft.enabled" to "true", "auto-craft.priority" to "10")))
+        val planner = AutoCraftPlanner(producedUid = { if (it.name == "Scale") "exact:abc" else it.uid })
+
+        val plan = assertIs<AutoCraftPlanResult.Success>(planner.plan(recipe("target", sword, paper), 1, listOf(plain, named), listOf(heldCoal)))
+        assertEquals("x:b_named", plan.orderedRecipes.first().toString())
+    }
+
     @Test fun `a different MMOItem of the same material stays missing`() {
         val target = recipe("target", sword, steel("STONE"))
         val other = InventoryEntry(0, ItemKey(ItemMode.MMOITEMS, "STONE", mmoType = "MATERIAL", mmoId = "TIN_INGOT"), 64)

@@ -3,7 +3,6 @@ package com.salyvn.omnicraft.gui
 import com.salyvn.omnicraft.OmniCraftPlugin
 import com.salyvn.omnicraft.config.ConfigService
 import com.salyvn.omnicraft.core.AutoCraftPlanResult
-import com.salyvn.omnicraft.core.AutoCraftPlanner
 import com.salyvn.omnicraft.core.CraftBehavior
 import com.salyvn.omnicraft.core.CraftIngredient
 import com.salyvn.omnicraft.core.CraftItem
@@ -418,8 +417,7 @@ class MenuService(
             player.sendMessage(Text.c("#ff6961Amount must be between 1 and $maxTarget."))
             return
         }
-        val recipes = config.categories.flatMap { it.recipes }
-        val plan = AutoCraftPlanner().plan(recipe, amount, recipes, ItemAdapter.inventoryEntries(player.inventory.storageContents))
+        val plan = config.planAutoCraft(recipe, amount, player.inventory.storageContents)
         when (plan) {
             is AutoCraftPlanResult.Failure -> {
                 player.sendMessage(Text.c(
@@ -817,8 +815,7 @@ class MenuService(
         if (!plugin.config.getBoolean("features.auto-craft", false)) {
             return named(Material.BOOK, title, listOf("#ff6961AutoCraft is disabled."))
         }
-        val recipes = config.categories.flatMap { it.recipes }
-        val plan = AutoCraftPlanner().plan(recipe, 1, recipes, ItemAdapter.inventoryEntries(player.inventory.storageContents))
+        val plan = config.planAutoCraft(recipe, 1, player.inventory.storageContents)
         val lore = mutableListOf<String>()
         when (plan) {
             is AutoCraftPlanResult.Success -> {

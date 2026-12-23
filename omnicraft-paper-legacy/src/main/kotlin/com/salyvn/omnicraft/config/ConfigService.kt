@@ -1,6 +1,8 @@
 package com.salyvn.omnicraft.config
 
 import com.salyvn.omnicraft.OmniCraftPlugin
+import com.salyvn.omnicraft.core.AutoCraftPlanResult
+import com.salyvn.omnicraft.core.AutoCraftPlanner
 import com.salyvn.omnicraft.core.CraftBehavior
 import com.salyvn.omnicraft.core.CraftCategory
 import com.salyvn.omnicraft.core.CraftCatalyst
@@ -25,6 +27,7 @@ import com.salyvn.omnicraft.item.ItemAdapter
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.configuration.file.YamlConfiguration
+import org.bukkit.inventory.ItemStack
 import java.io.File
 
 class ConfigService(private val plugin: OmniCraftPlugin) {
@@ -60,6 +63,10 @@ class ConfigService(private val plugin: OmniCraftPlugin) {
         return categories.asSequence().flatMap { it.recipes.asSequence() }
             .firstOrNull { it.id.equals(anyId, ignoreCase = true) || "${it.categoryId}:${it.id}".equals(anyId, ignoreCase = true) }
     }
+
+    fun planAutoCraft(target: CraftRecipe, crafts: Int, inventory: Array<ItemStack?>): AutoCraftPlanResult =
+        AutoCraftPlanner(producedUid = ItemAdapter::producedUid)
+            .plan(target, crafts, categories.flatMap { it.recipes }, ItemAdapter.inventoryEntries(inventory))
 
     fun recipeFile(categoryId: String, recipeId: String): File {
         return safeRecipeFile(categoryId, recipeId)

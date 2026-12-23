@@ -21,8 +21,16 @@ sealed interface AutoCraftPlanResult {
  * Creates a deterministic, inventory-first recipe plan. The returned steps are
  * prerequisites followed by the target; the caller must revalidate every step
  * against live Bukkit state before it commits a transaction.
+ *
+ * [producedUid] is the uid a player's inventory reports for a crafted output. It can differ from the saved
+ * one: an output saved without a uid may produce an item another recipe asks for as an exact item.
  */
-class AutoCraftPlanner(private val matcher: CraftMatcher = CraftMatcher()) {
+class AutoCraftPlanner(
+    private val matcher: CraftMatcher = CraftMatcher(),
+    private val producedUid: (CraftItem) -> String? = { it.uid }
+) {
+    private class Source(val recipe: CraftRecipe, val produces: ItemKey)
+
     fun plan(
         target: CraftRecipe,
         targetCrafts: Int,
@@ -35,7 +43,7 @@ class AutoCraftPlanner(private val matcher: CraftMatcher = CraftMatcher()) {
             ?: return AutoCraftPlanResult.Failure("invalid-target-key")
         validationFailure(target, targetKey)?.let { return AutoCraftPlanResult.Failure(it) }
         val enabled = recipes.filter { it.options.enabled && it.options.sourceHints["auto-craft.enabled"]?.equals("true", true) == true }
-        val sources = enabled.groupBy { matcher.keyOf(it.output) }
+        val sources = enabled.map { Source(it, matcher.keyOf(it.output).copy(uid = producedUid(it.output))) }
         val stock = inventory.groupBy { it.key }.mapValuesTo(mutableMapOf()) { (_, entries) -> entries.sumOf { it.amount.coerceAtLeast(0) }.toLong() }
         val steps = mutableListOf<AutoCraftStep>()
         val visiting = mutableSetOf<RecipeKey>()
@@ -60,12 +68,14 @@ class AutoCraftPlanner(private val matcher: CraftMatcher = CraftMatcher()) {
                 missing -= used
             }
             if (missing == 0L) return null
-            val source = sources.filterKeys { matcher.matches(required, it) }.values.flatten()
-                .sortedWith(compareBy<CraftRecipe> { it.output.isExact }
-                    .thenByDescending { it.options.sourceHints["auto-craft.priority"]?.toIntOrNull() ?: 0 }
-                    .thenBy { canonicalKey(it) })
+            val chosen = sources.filter { matcher.matches(required, it.produces) }
+                // By the saved output, so that using its item elsewhere does not override a source's priority.
+                .sortedWith(compareBy<Source> { it.recipe.output.isExact }
+                    .thenByDescending { it.recipe.options.sourceHints["auto-craft.priority"]?.toIntOrNull() ?: 0 }
+                    .thenBy { canonicalKey(it.recipe) })
                 .firstOrNull()
                 ?: return "missing-source:${matcher.keyOf(required)}"
+            val source = chosen.recipe
             val sourceKey = runCatching { RecipeKey.of(source) }.getOrNull()
                 ?: return "invalid-source-key:${canonicalKey(source)}"
             validationFailure(source, sourceKey)?.let { return it }
@@ -81,7 +91,7 @@ class AutoCraftPlanner(private val matcher: CraftMatcher = CraftMatcher()) {
             visiting.remove(sourceKey)
             addStep(source, crafts.toInt())?.let { return it }
             val produced = outputAmount.toLong() * crafts
-            stock.merge(matcher.keyOf(source.output), produced - missing, Long::plus)
+            stock.merge(chosen.produces, produced - missing, Long::plus)
             return null
         }
 

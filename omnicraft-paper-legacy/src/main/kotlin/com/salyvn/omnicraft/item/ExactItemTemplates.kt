@@ -26,6 +26,8 @@ class ExactItemTemplates {
         return uid
     }
 
+    fun covers(material: Material): Boolean = material in byMaterial
+
     fun uidOf(stack: ItemStack): String? {
         val candidates = byMaterial[stack.type] ?: return null
         if (!stack.hasItemMeta()) return null

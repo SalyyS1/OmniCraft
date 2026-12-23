@@ -2,6 +2,7 @@ package com.salyvn.omnicraft.config
 
 import be.seeseemelk.mockbukkit.MockBukkit
 import com.salyvn.omnicraft.OmniCraftPlugin
+import com.salyvn.omnicraft.core.AutoCraftPlanResult
 import com.salyvn.omnicraft.core.CraftBehavior
 import com.salyvn.omnicraft.core.CraftCalculator
 import com.salyvn.omnicraft.core.CraftIngredient
@@ -13,6 +14,7 @@ import com.salyvn.omnicraft.core.CraftRequirements
 import com.salyvn.omnicraft.core.CraftTime
 import com.salyvn.omnicraft.core.ExtractionPolicy
 import com.salyvn.omnicraft.core.ItemMode
+import com.salyvn.omnicraft.core.RecipeOptions
 import com.salyvn.omnicraft.item.ItemAdapter
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
@@ -31,6 +33,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -164,6 +167,38 @@ class EditorItemIdentityTest {
         assertTrue(config.validate().none { "item data" in it })
     }
 
+    @Test
+    fun `AutoCraft uses a source saved without item data for the item it produces`() {
+        val steel = save("steel", CraftItem(ItemMode.VANILLA, "COAL", 1), namedIngot("Steel"), autoCraft = true)
+        val crafted = ItemAdapter.tryFromCraftItem(steel.output)!!
+        val blade = save("blade", ingredient = placed(crafted))
+
+        assertEquals(1, craftable(blade, crafted))
+        assertEquals(listOf("relics:steel", "relics:blade"), planned(blade, ItemStack(Material.COAL)))
+        assertEquals(listOf("relics:blade"), planned(blade, crafted))
+
+        val source = config.recipe("relics", "steel")!!
+        assertNull(source.output.uid, "planning must not change what is saved or given to players")
+        assertTrue(crafted.isSimilar(ItemAdapter.tryFromCraftItem(source.output)))
+    }
+
+    @Test
+    fun `AutoCraft does not use a source that produces another item of the same material`() {
+        save("bronze", CraftItem(ItemMode.VANILLA, "COAL", 1), namedIngot("Bronze"), autoCraft = true)
+        save("iron", CraftItem(ItemMode.VANILLA, "COAL", 1), CraftItem(ItemMode.VANILLA, "IRON_INGOT", 1), autoCraft = true)
+        val blade = save("blade", ingredient = placed(ItemAdapter.tryFromCraftItem(namedIngot("Steel"))!!))
+
+        assertIs<AutoCraftPlanResult.Failure>(config.planAutoCraft(blade, 1, arrayOf(ItemStack(Material.COAL))))
+    }
+
+    /** An output as recipes stored it before they kept the full item. */
+    private fun namedIngot(name: String) = CraftItem(ItemMode.VANILLA, "IRON_INGOT", 1, name = "#ff0000$name")
+
+    private fun planned(recipe: CraftRecipe, vararg inventory: ItemStack?): List<String> {
+        val plan = config.planAutoCraft(recipe, 1, arrayOf(*inventory))
+        return assertIs<AutoCraftPlanResult.Success>(plan, "$plan").orderedRecipes.map { it.toString() }
+    }
+
     private fun editSavedIngredient(id: String, edit: (ConfigurationSection) -> Unit) {
         val file = File(folder, "category/relics/$id.yml")
         val yaml = YamlConfiguration.loadConfiguration(file)
@@ -185,12 +220,14 @@ class EditorItemIdentityTest {
     private fun save(
         id: String,
         ingredient: CraftItem = CraftItem(ItemMode.VANILLA, "STICK", 1),
-        output: CraftItem = CraftItem(ItemMode.VANILLA, "EMERALD", 1)
+        output: CraftItem = CraftItem(ItemMode.VANILLA, "EMERALD", 1),
+        autoCraft: Boolean = false
     ): CraftRecipe {
         config.saveRecipe(
             CraftRecipe(
                 id, "relics", id, output, listOf(CraftIngredient("ingredient_1", ingredient, 1)), CraftRequirements(),
-                CraftBehavior(), CraftTime(), ExtractionPolicy(), CraftLimits()
+                CraftBehavior(), CraftTime(), ExtractionPolicy(), CraftLimits(),
+                RecipeOptions(sourceHints = mapOf("auto-craft.enabled" to autoCraft.toString()))
             )
         )
         return config.recipe("relics", id)!!
