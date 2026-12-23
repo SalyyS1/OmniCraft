@@ -127,4 +127,69 @@ class AutoCraftPlannerTest {
         val plain = listOf(InventoryEntry(0, ItemKey(ItemMode.VANILLA, "PAPER"), 1))
         assertIs<AutoCraftPlanResult.Failure>(AutoCraftPlanner().plan(needs(scale), 1, emptyList(), plain))
     }
+
+    @Test fun `held MMOItems count whatever material the recipe was saved with`() {
+        val target = recipe("target", sword, steel("STONE"))
+
+        assertEquals(listOf("x:target"), steps(target, emptyList(), heldSteel("IRON_INGOT", 1)))
+    }
+
+    @Test fun `MMOItem source serves an ingredient saved with another material`() {
+        val target = recipe("target", sword, steel("STONE"))
+        val source = recipe("source", steel("IRON_INGOT"), coal)
+
+        assertEquals(listOf("x:source", "x:target"), steps(target, listOf(source), heldCoal))
+    }
+
+    @Test fun `held uid items count whatever material the recipe was saved with`() {
+        val target = recipe("target", sword, CraftItem(ItemMode.VANILLA, "STONE", 1, uid = "relic"))
+
+        assertEquals(listOf("x:target"), steps(target, emptyList(), InventoryEntry(0, ItemKey(ItemMode.VANILLA, "PAPER", "relic"), 1)))
+    }
+
+    @Test fun `held MMOItems are spent once across ingredients saved with different materials`() {
+        val target = recipe("target", sword, steel("STONE"), steel("IRON_INGOT"))
+
+        assertIs<AutoCraftPlanResult.Failure>(AutoCraftPlanner().plan(target, 1, emptyList(), listOf(heldSteel("IRON_INGOT", 1))))
+        assertEquals(listOf("x:target"), steps(target, emptyList(), heldSteel("IRON_INGOT", 2)))
+    }
+
+    @Test fun `source surplus covers a later ingredient it also matches`() {
+        val source = recipe("source", steel("GOLD_INGOT").copy(amount = 2), coal)
+        val target = recipe("target", sword, steel("STONE"), steel("IRON_INGOT"))
+        assertEquals(listOf("x:source", "x:target"), steps(target, listOf(source), heldCoal))
+
+        val paper = CraftItem(ItemMode.VANILLA, "PAPER", 1)
+        val scale = paper.copy(uid = "exact:abc")
+        val exactSource = recipe("source", scale.copy(amount = 2), coal)
+        assertEquals(listOf("x:source", "x:target"), steps(recipe("target", sword, paper, scale), listOf(exactSource), heldCoal))
+    }
+
+    @Test fun `a different MMOItem of the same material stays missing`() {
+        val target = recipe("target", sword, steel("STONE"))
+        val other = InventoryEntry(0, ItemKey(ItemMode.MMOITEMS, "STONE", mmoType = "MATERIAL", mmoId = "TIN_INGOT"), 64)
+
+        assertEquals(
+            AutoCraftPlanResult.Failure("missing-source:ItemKey(mode=MMOITEMS, material=STONE, uid=null, mmoType=MATERIAL, mmoId=STEEL_INGOT)"),
+            AutoCraftPlanner().plan(target, 1, emptyList(), listOf(other))
+        )
+    }
+
+    private val sword = CraftItem(ItemMode.VANILLA, "IRON_SWORD", 1)
+    private val coal = CraftItem(ItemMode.VANILLA, "COAL", 1)
+    private val heldCoal = InventoryEntry(0, ItemKey(ItemMode.VANILLA, "COAL"), 1)
+
+    private fun steel(material: String) = CraftItem(ItemMode.MMOITEMS, material, 1, mmoType = "MATERIAL", mmoId = "STEEL_INGOT")
+
+    private fun heldSteel(material: String, amount: Int) =
+        InventoryEntry(0, ItemKey(ItemMode.MMOITEMS, material, mmoType = "MATERIAL", mmoId = "STEEL_INGOT"), amount)
+
+    private fun recipe(id: String, output: CraftItem, vararg inputs: CraftItem) = CraftRecipe(
+        id, "x", id, output, inputs.mapIndexed { index, item -> CraftIngredient("in$index", item, 1) },
+        CraftRequirements(), CraftBehavior(), CraftTime(), ExtractionPolicy(), CraftLimits(),
+        RecipeOptions(sourceHints = mapOf("auto-craft.enabled" to "true"))
+    )
+
+    private fun steps(target: CraftRecipe, sources: List<CraftRecipe>, held: InventoryEntry): List<String> =
+        assertIs<AutoCraftPlanResult.Success>(AutoCraftPlanner().plan(target, 1, sources, listOf(held))).orderedRecipes.map { it.toString() }
 }

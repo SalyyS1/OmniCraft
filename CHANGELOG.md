@@ -8,6 +8,7 @@ All notable changes to OmniCraft are documented here.
 
 - Menu protection now works on Paper 1.20.4 and 1.20.6. Clicks, drags and drops failed with an `IncompatibleClassChangeError` before they were cancelled, so players could take the preview items out of the menus.
 - Custom items placed from the cursor in the recipe editor keep their full data. Outputs no longer lose enchantments, model data, colours and other plugins' data, and a custom ingredient no longer accepts every item of the same material. Recipes saved earlier behave as before; place the item again to save it exactly. `/oc validate` reports saved items that cannot be read.
+- AutoCraft and its plan preview now recognise MMOItems and uid items by their identity, like a normal craft does. Before, an ingredient picked in the MMOItems browser was reported as missing while the player held it, or was crafted again.
 
 ## [1.0.0] - 2026-12-08
 

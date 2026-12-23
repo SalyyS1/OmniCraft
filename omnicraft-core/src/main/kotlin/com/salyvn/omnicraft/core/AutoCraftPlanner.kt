@@ -51,20 +51,21 @@ class AutoCraftPlanner(private val matcher: CraftMatcher = CraftMatcher()) {
 
         fun ensure(required: CraftItem, amount: Long, depth: Int): String? {
             if (amount <= 0) return null
-            val itemKey = matcher.keyOf(required)
             var missing = amount
+            // A key also holds the material, which says nothing about an MMOItem or uid item: compare the way a real craft does.
             // Same order as a real craft: an exact item only stands in for its material when nothing else is left.
-            for (key in listOf(itemKey) + stock.keys.filter { it != itemKey && it.isExact && matcher.matches(required, it) }) {
+            for (key in stock.keys.filter { matcher.matches(required, it) }.sortedBy { it.isExact }) {
                 val used = minOf(stock[key] ?: 0L, missing)
                 stock[key] = (stock[key] ?: 0L) - used
                 missing -= used
             }
             if (missing == 0L) return null
-            val source = (sources[itemKey] ?: sources.filterKeys { it.isExact && matcher.matches(required, it) }.values.flatten())
-                .sortedWith(compareByDescending<CraftRecipe> { it.options.sourceHints["auto-craft.priority"]?.toIntOrNull() ?: 0 }
+            val source = sources.filterKeys { matcher.matches(required, it) }.values.flatten()
+                .sortedWith(compareBy<CraftRecipe> { it.output.isExact }
+                    .thenByDescending { it.options.sourceHints["auto-craft.priority"]?.toIntOrNull() ?: 0 }
                     .thenBy { canonicalKey(it) })
                 .firstOrNull()
-                ?: return "missing-source:$itemKey"
+                ?: return "missing-source:${matcher.keyOf(required)}"
             val sourceKey = runCatching { RecipeKey.of(source) }.getOrNull()
                 ?: return "invalid-source-key:${canonicalKey(source)}"
             validationFailure(source, sourceKey)?.let { return it }
@@ -80,7 +81,7 @@ class AutoCraftPlanner(private val matcher: CraftMatcher = CraftMatcher()) {
             visiting.remove(sourceKey)
             addStep(source, crafts.toInt())?.let { return it }
             val produced = outputAmount.toLong() * crafts
-            stock[itemKey] = produced - missing
+            stock.merge(matcher.keyOf(source.output), produced - missing, Long::plus)
             return null
         }
 
